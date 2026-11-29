@@ -26,6 +26,11 @@ const envSchema = z.object({
   STORAGE_SECRET: z.string().optional(),
   /** 单文件大小上限（MB） */
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(5),
+  /** DeepSeek 大模型：密钥只放在服务端，不下发小程序 */
+  DEEPSEEK_API_KEY: z.string().optional(),
+  DEEPSEEK_BASE_URL: z.string().url().default('https://api.deepseek.com'),
+  DEEPSEEK_MODEL: z.string().default('deepseek-chat'),
+  DEEPSEEK_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
 })
 
 const parsed = envSchema.safeParse(process.env)

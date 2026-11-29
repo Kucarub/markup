@@ -1,26 +1,65 @@
+/* 参照 figmaDesign 反馈页：编号步骤卡 + 品牌色胶囊 + 内嵌字数 + 邮件支持卡 */
 .feedback-page {
   padding-bottom: 60rpx;
+  background: #f8f7f7;
 }
 
-.feedback-head {
-  padding: 40rpx 32rpx 28rpx;
+.feedback-intro {
+  padding: 40rpx 34rpx 24rpx;
 }
 
 .feedback-sub {
-  margin-top: 12rpx;
+  margin-top: 8rpx;
   color: var(--color-text-secondary);
-  font-size: 24rpx;
+  font-size: 22rpx;
   line-height: 1.6;
 }
 
-.feedback-card {
-  margin: 0 32rpx;
+.feedback-section {
+  margin: 0 32rpx 20rpx;
   padding: 32rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 26rpx;
+  background: var(--color-bg-card);
+  box-shadow: 0 4rpx 16rpx rgba(47, 34, 38, 0.04);
+}
+
+.feedback-section__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.feedback-section__index {
+  flex: 0 0 44rpx;
+  padding-top: 4rpx;
+  color: var(--color-primary-light);
+  font-family: Inter, sans-serif;
+  font-size: 18rpx;
+  font-weight: 700;
+}
+
+.feedback-section__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.feedback-section__title {
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.feedback-section__desc {
+  margin-top: 4rpx;
+  color: var(--color-text-placeholder);
+  font-size: 18rpx;
 }
 
 .feedback-types {
   display: flex;
   flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 28rpx;
 }
 
 .feedback-type {
@@ -28,19 +67,17 @@
   align-items: center;
   justify-content: center;
   height: 64rpx;
-  margin: 0 12rpx 12rpx 0;
-  padding: 0 26rpx;
+  padding: 0 24rpx;
   border: 2rpx solid var(--color-border);
   border-radius: var(--radius-pill);
   background: var(--color-bg-card);
   color: var(--color-text-regular);
-  font-size: 24rpx;
-  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+  font-size: 21rpx;
 }
 
 .feedback-type--on {
-  border-color: var(--color-primary);
-  background: var(--color-primary-tint);
+  border-color: #dd9bac;
+  background: var(--color-primary-soft);
   color: var(--color-primary);
   font-weight: 600;
 }
@@ -49,21 +86,47 @@
   opacity: 0.72;
 }
 
+.feedback-type__check {
+  margin-right: 8rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.feedback-textarea-wrap {
+  position: relative;
+  margin-top: 28rpx;
+}
+
 .feedback-textarea {
   width: 100%;
-  min-height: 220rpx;
-  padding: 20rpx;
+  height: 296rpx;
+  display: block;
+  padding: 26rpx 26rpx 64rpx;
   box-sizing: border-box;
   border: 2rpx solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-card);
-  font-size: 26rpx;
-  line-height: 1.6;
+  border-radius: 20rpx;
+  background: #fbfbfb;
+  color: var(--color-text-regular);
+  font-size: 24rpx;
+  line-height: 1.65;
+}
+
+.feedback-counter {
+  position: absolute;
+  right: 22rpx;
+  bottom: 18rpx;
+  color: var(--color-text-placeholder);
+  font-size: 18rpx;
+}
+
+.feedback-counter--near {
+  color: var(--color-danger);
 }
 
 .feedback-images {
   display: flex;
   flex-wrap: wrap;
+  margin-top: 28rpx;
 }
 
 .feedback-image {
@@ -100,7 +163,7 @@
 }
 
 .feedback-image__mask--error {
-  background: rgba(180, 38, 32, 0.76);
+  background: rgba(217, 72, 59, 0.78);
 }
 
 .feedback-image__remove {
@@ -122,42 +185,110 @@
 
 .feedback-image--add {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  flex-direction: column;
   justify-content: center;
-  border: 2rpx dashed var(--color-border);
-  background: #fafafa;
+  border: 2rpx dashed #d8cdd0;
+  background: #fbfafb;
 }
 
 .feedback-image--add-hover {
   background: var(--color-primary-soft);
 }
 
+.feedback-image__add-icon {
+  width: 68rpx;
+  height: 68rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12rpx;
+  border-radius: 18rpx;
+  background: var(--color-primary-soft);
+  color: var(--color-primary-light);
+}
+
 .feedback-image__add-text {
-  margin-top: 8rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.feedback-image__add-hint {
+  margin-top: 4rpx;
+  color: var(--color-text-placeholder);
+  font-size: 16rpx;
+}
+
+.feedback-assurance {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 8rpx 36rpx 24rpx;
   color: var(--color-text-secondary);
   font-size: 20rpx;
 }
 
+.feedback-assurance .icon {
+  flex: 0 0 auto;
+}
+
 .feedback-submit {
-  margin-top: 32rpx;
+  height: 96rpx;
+  margin: 0 32rpx 24rpx;
+  line-height: 96rpx;
+  border-radius: 16rpx;
+  box-shadow: 0 14rpx 32rpx rgba(180, 86, 110, 0.18);
 }
 
 .mail-card {
-  margin: 24rpx 32rpx 0;
-  padding: 32rpx;
+  margin: 0 32rpx;
+  padding: 30rpx;
+  border: 2rpx solid #eedee3;
+  border-radius: 26rpx;
+  background: var(--color-primary-soft);
+}
+
+.mail-card__top {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.mail-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80rpx;
+  height: 80rpx;
+  flex: 0 0 80rpx;
+  border-radius: 22rpx;
+  background: #ffffff;
+  color: var(--color-primary);
+}
+
+.mail-card__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.mail-card__eyebrow {
+  color: var(--color-primary);
+  font-size: 18rpx;
+  font-weight: 600;
 }
 
 .mail-card__title {
-  font-size: 28rpx;
+  margin-top: 4rpx;
+  font-size: 26rpx;
   font-weight: 650;
 }
 
 .mail-card__desc {
-  margin-top: 12rpx;
+  margin-top: 6rpx;
   color: var(--color-text-secondary);
-  font-size: 24rpx;
-  line-height: 1.7;
+  font-size: 18rpx;
+  line-height: 1.5;
 }
 
 .mail-card__row {
@@ -165,28 +296,29 @@
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  margin-top: 24rpx;
-  padding: 20rpx 24rpx;
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-soft);
+  height: 76rpx;
+  margin-top: 20rpx;
+  padding: 0 16rpx 0 22rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.82);
 }
 
 .mail-card__email {
   color: var(--color-primary);
-  font-size: 26rpx;
+  font-size: 22rpx;
   font-weight: 600;
   word-break: break-all;
 }
 
-.mail-card__copy {
+.mail-card__copy-btn {
   flex: 0 0 auto;
   padding: 10rpx 20rpx;
   border-radius: var(--radius-pill);
   background: var(--color-primary);
   color: var(--color-text-inverse);
-  font-size: 22rpx;
+  font-size: 18rpx;
 }
 
-.mail-card__copy--hover {
+.mail-card__copy-btn--hover {
   opacity: 0.82;
 }

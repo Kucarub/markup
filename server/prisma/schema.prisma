@@ -42,6 +42,7 @@ model UserAuth {
   reviewsTo     Review[]      @relation("ReviewTo")
   credit        CreditScore?
   pointLogs     PointLog[]
+  aiUsageLogs   AiUsageLog[]
   invitedBy     UserAuth?    @relation("UserInvites", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   invitees      UserAuth[]   @relation("UserInvites")
 
@@ -332,6 +333,41 @@ model PointLog {
 
   @@index([userId, createdAt])
   @@map("point_log")
+}
+
+/// 大模型调用流水：记录场景、token、耗时与失败原因，便于控本与排查
+model AiUsageLog {
+  id               Int      @id @default(autoincrement())
+  userId           Int      @map("user_id")
+  scene            String   @db.VarChar(32)
+  model            String   @db.VarChar(64)
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  completionTokens Int      @default(0) @map("completion_tokens")
+  totalTokens      Int      @default(0) @map("total_tokens")
+  latencyMs        Int      @map("latency_ms")
+  status           String   @default("success") @db.VarChar(16)
+  error            String?  @db.VarChar(255)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user UserAuth @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([scene, createdAt])
+  @@map("ai_usage_log")
+}
+
+/// AI 运行时配置：后台可切换模型 / Base URL / API Key，密钥加密落库
+model AiConfig {
+  id           Int       @id @default(1)
+  provider     String    @default("deepseek") @db.VarChar(32)
+  apiKeyCipher String?   @map("api_key_cipher") @db.VarChar(512)
+  apiKeyMask   String?   @map("api_key_mask") @db.VarChar(64)
+  baseURL      String    @default("https://api.deepseek.com") @map("base_url") @db.VarChar(255)
+  model        String    @default("deepseek-chat") @db.VarChar(64)
+  updatedBy    Int?      @map("updated_by")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@map("ai_config")
 }
 
 /// 审核操作流水

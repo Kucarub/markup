@@ -6,9 +6,9 @@ const { uploadFeedbackFile } = require('../../utils/upload')
 const TYPES = [
   { code: 'bug', label: '功能异常' },
   { code: 'account', label: '账号问题' },
-  { code: 'order', label: '订单/预约' },
-  { code: 'content', label: '化妆师/作品' },
-  { code: 'other', label: '其他建议' },
+  { code: 'order', label: '订单预约' },
+  { code: 'content', label: '化妆师作品' },
+  { code: 'other', label: '体验建议' },
 ]
 
 const MAX_CONTENT = 500

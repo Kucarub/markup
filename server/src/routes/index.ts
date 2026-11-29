@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import { aiRouter } from './ai'
+import { adminAiRouter } from './admin/ai'
 import { adminAuditLogRouter } from './admin/auditLogs'
 import { adminAuditRouter } from './admin/audits'
 import { adminAuthRouter } from './admin/auth'
@@ -35,7 +37,9 @@ export const apiRouter = Router()
 
 apiRouter.use(healthRouter)
 apiRouter.use(authRouter)
+apiRouter.use(aiRouter)
 apiRouter.use(adminAuthRouter)
+apiRouter.use(adminAiRouter)
 apiRouter.use(adminAuditRouter)
 apiRouter.use(adminUserRouter)
 apiRouter.use(adminPointRouter)

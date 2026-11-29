@@ -19,6 +19,7 @@ const menus = [
   { path: '/portfolios', label: '作品管理', roles: allRoles },
   { path: '/reports', label: '举报处理', roles: allRoles },
   { path: '/feedbacks', label: '意见反馈', roles: allRoles },
+  { path: '/ai-config', label: 'AI 模型配置', roles: allRoles },
   { path: '/logs', label: '审核日志', roles: allRoles },
 ]
 

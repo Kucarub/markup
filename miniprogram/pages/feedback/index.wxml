@@ -1,96 +1,124 @@
 <view class="screen feedback-page">
-  <view class="feedback-head">
+  <view class="feedback-intro">
     <text class="kicker">FEEDBACK</text>
     <view class="page-heading">意见反馈</view>
-    <view class="feedback-sub">告诉我们你遇到的问题或建议，我们会认真查看</view>
+    <view class="feedback-sub">每一条建议都会被认真阅读，帮助我们做得更好</view>
   </view>
 
-  <view class="card feedback-card">
-    <view class="field">
-      <view class="field__label">问题类型</view>
-      <view class="feedback-types">
-        <view
-          wx:for="{{types}}"
-          wx:key="code"
-          class="feedback-type {{type === item.code ? 'feedback-type--on' : ''}}"
-          hover-class="feedback-type--hover"
-          data-code="{{item.code}}"
-          catchtap="onPickType"
-        >
-          {{item.label}}
-        </view>
+  <view class="feedback-section">
+    <view class="feedback-section__heading">
+      <text class="feedback-section__index">01</text>
+      <view class="feedback-section__copy">
+        <view class="feedback-section__title">你遇到了什么问题？</view>
+        <view class="feedback-section__desc">选择最接近的问题类型</view>
       </view>
     </view>
-
-    <view class="field">
-      <view class="field__label">
-        建议内容
-        <text class="field__label-note">{{content.length}}/{{maxContent}}</text>
+    <view class="feedback-types">
+      <view
+        wx:for="{{types}}"
+        wx:key="code"
+        class="feedback-type {{type === item.code ? 'feedback-type--on' : ''}}"
+        hover-class="feedback-type--hover"
+        data-code="{{item.code}}"
+        catchtap="onPickType"
+      >
+        <text wx:if="{{type === item.code}}" class="feedback-type__check">✓</text>
+        {{item.label}}
       </view>
+    </view>
+  </view>
+
+  <view class="feedback-section">
+    <view class="feedback-section__heading">
+      <text class="feedback-section__index">02</text>
+      <view class="feedback-section__copy">
+        <view class="feedback-section__title">详细描述</view>
+        <view class="feedback-section__desc">说明发生时间、操作步骤和预期结果</view>
+      </view>
+    </view>
+    <view class="feedback-textarea-wrap">
       <textarea
-        class="textarea feedback-textarea"
+        class="feedback-textarea"
         value="{{content}}"
         maxlength="{{maxContent}}"
-        placeholder="请描述遇到的问题或你的建议，最多 500 字"
+        placeholder="请描述遇到的问题或你的建议，清晰的描述能帮助我们更快定位问题…"
         placeholder-class="input-placeholder"
         bindinput="onContentInput"
       />
+      <text class="feedback-counter {{content.length >= 450 ? 'feedback-counter--near' : ''}}">{{content.length}}/{{maxContent}}</text>
     </view>
-
-    <view class="field">
-      <view class="field__label">
-        问题截图
-        <text class="field__label-note">选填，最多 {{maxImages}} 张</text>
-      </view>
-      <view class="feedback-images">
-        <view wx:for="{{images}}" wx:key="key" class="feedback-image">
-          <image class="feedback-image__img" src="{{item.path}}" mode="aspectFill" />
-          <view wx:if="{{item.status === 'uploading'}}" class="feedback-image__mask">上传中</view>
-          <view
-            wx:elif="{{item.status === 'error'}}"
-            class="feedback-image__mask feedback-image__mask--error"
-            data-key="{{item.key}}"
-            catchtap="retryImage"
-          >
-            {{item.message || '上传失败，点击重试'}}
-          </view>
-          <view
-            class="feedback-image__remove"
-            data-key="{{item.key}}"
-            catchtap="removeImage"
-          >×</view>
-        </view>
-
-        <view
-          wx:if="{{images.length < maxImages}}"
-          class="feedback-image feedback-image--add"
-          hover-class="feedback-image--add-hover"
-          catchtap="chooseImages"
-        >
-          <image class="icon icon--md" src="/assets/icons/plus.svg" mode="aspectFit" />
-          <view class="feedback-image__add-text">添加图片</view>
-        </view>
-      </view>
-    </view>
-
-    <button
-      class="btn btn--primary btn--block feedback-submit"
-      bindtap="submit"
-      loading="{{submitting}}"
-      disabled="{{submitting}}"
-    >
-      提交反馈
-    </button>
   </view>
 
+  <view class="feedback-section">
+    <view class="feedback-section__heading">
+      <text class="feedback-section__index">03</text>
+      <view class="feedback-section__copy">
+        <view class="feedback-section__title">添加问题截图</view>
+        <view class="feedback-section__desc">选填，最多 {{maxImages}} 张，单张不超过 10MB</view>
+      </view>
+    </view>
+    <view class="feedback-images">
+      <view wx:for="{{images}}" wx:key="key" class="feedback-image">
+        <image class="feedback-image__img" src="{{item.path}}" mode="aspectFill" />
+        <view wx:if="{{item.status === 'uploading'}}" class="feedback-image__mask">上传中</view>
+        <view
+          wx:elif="{{item.status === 'error'}}"
+          class="feedback-image__mask feedback-image__mask--error"
+          data-key="{{item.key}}"
+          catchtap="retryImage"
+        >
+          {{item.message || '上传失败，点击重试'}}
+        </view>
+        <view
+          class="feedback-image__remove"
+          data-key="{{item.key}}"
+          catchtap="removeImage"
+        >×</view>
+      </view>
+
+      <view
+        wx:if="{{images.length < maxImages}}"
+        class="feedback-image feedback-image--add"
+        hover-class="feedback-image--add-hover"
+        catchtap="chooseImages"
+      >
+        <view class="feedback-image__add-icon">
+          <image class="icon icon--md" src="/assets/icons/plus.svg" mode="aspectFit" />
+        </view>
+        <view class="feedback-image__add-text">上传截图</view>
+        <view class="feedback-image__add-hint">支持 JPG、PNG</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="feedback-assurance">
+    <image class="icon icon--sm" src="/assets/icons/check.svg" mode="aspectFit" />
+    <text>反馈内容仅用于定位问题，我们会妥善保护你的隐私</text>
+  </view>
+
+  <button
+    class="btn btn--primary btn--block feedback-submit"
+    bindtap="submit"
+    loading="{{submitting}}"
+    disabled="{{submitting}}"
+  >
+    提交反馈
+  </button>
+
   <view class="card mail-card">
-    <view class="mail-card__title">也可以邮件告诉我们</view>
-    <view class="mail-card__desc">
-      如果问题比较复杂，或需要附上截图、录屏，欢迎发邮件联系我们。请尽量写明发生时间、账号昵称和操作步骤，我们会尽快回复。
+    <view class="mail-card__top">
+      <view class="mail-card__icon">
+        <image class="icon icon--md" src="/assets/icons/send.svg" mode="aspectFit" />
+      </view>
+      <view class="mail-card__copy">
+        <text class="mail-card__eyebrow">需要补充更多材料？</text>
+        <text class="mail-card__title">也可以通过邮件联系我们</text>
+        <text class="mail-card__desc">复杂问题可附截图或录屏，我们通常会在 1 个工作日内回复</text>
+      </view>
     </view>
     <view class="mail-card__row">
       <text class="mail-card__email">{{supportEmail}}</text>
-      <view class="mail-card__copy" hover-class="mail-card__copy--hover" bindtap="copyEmail">复制邮箱</view>
+      <view class="mail-card__copy-btn" hover-class="mail-card__copy-btn--hover" bindtap="copyEmail">复制邮箱</view>
     </view>
   </view>
 </view>

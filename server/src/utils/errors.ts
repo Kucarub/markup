@@ -43,4 +43,8 @@ export class AppError extends Error {
   static unsupportedMedia(message = '不支持的文件类型') {
     return new AppError(ErrorCode.UNSUPPORTED_MEDIA_TYPE, message)
   }
+
+  static internalError(message = '服务暂时不可用，请稍后重试') {
+    return new AppError(ErrorCode.INTERNAL_ERROR, message)
+  }
 }

@@ -474,6 +474,39 @@ export function handleFeedback(
   )
 }
 
+/** AI 模型配置 */
+export interface AiConfigInfo {
+  provider: string
+  model: string
+  baseURL: string
+  apiKeyConfigured: boolean
+  apiKeyMask: string | null
+  source: 'database' | 'env'
+}
+
+export interface AiTestResult {
+  ok: boolean
+  model: string
+  latencyMs: number
+  preview: string
+}
+
+export function fetchAiConfig() {
+  return http.get<AiConfigInfo>('/api/admin/ai/config')
+}
+
+export function updateAiConfig(payload: {
+  model?: string
+  baseURL?: string
+  apiKey?: string
+}) {
+  return http.put<AiConfigInfo>('/api/admin/ai/config', payload)
+}
+
+export function testAiConnection() {
+  return http.post<AiTestResult>('/api/admin/ai/test', {})
+}
+
 /** 审核日志（E12-09） */
 export function fetchAuditLogs(params: Query) {
   return http.get<PageResult<AuditLogItem>>('/api/admin/audit-logs', params)

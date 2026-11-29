@@ -79,6 +79,12 @@ const router = createRouter({
           meta: { title: '意见反馈', roles: ALL_ROLES },
         },
         {
+          path: 'ai-config',
+          name: 'ai-config',
+          component: () => import('@/views/ai/AiConfigView.vue'),
+          meta: { title: 'AI 模型配置', roles: ALL_ROLES },
+        },
+        {
           path: 'logs',
           name: 'logs',
           component: () => import('@/views/logs/AuditLogsView.vue'),
