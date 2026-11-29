@@ -169,6 +169,10 @@
   font-weight: 600;
 }
 
+.style-chip--hover {
+  opacity: 0.72;
+}
+
 /* 作品九宫格 */
 .works {
   display: flex;

@@ -3,7 +3,7 @@
 
   <block wx:else>
     <view class="page-title">完善个人信息</view>
-    <view class="page-subtitle">姓名与城市必填，其余选填；保存后立即生效并获得信用分（初始 0 分）</view>
+    <view class="page-subtitle">昵称、姓名与城市必填，其余选填；保存后立即生效并获得信用分（初始 0 分）</view>
 
     <view class="notice notice--approved" wx:if="{{mode === 'edit'}}">
       <view class="notice__title">{{profileCompleted ? '信息已完善' : '待完善个人信息'}}</view>
@@ -12,6 +12,23 @@
 
     <view class="card apply__card">
       <view class="form-section form-section--first">基本信息</view>
+
+      <view class="field" id="field-nickname">
+        <view class="field__label">
+          昵称<text class="field__required">*</text>
+          <text class="field__label-note">主页展示名称</text>
+        </view>
+        <input
+          class="input"
+          value="{{form.nickname}}"
+          data-field="nickname"
+          bindinput="onFieldInput"
+          maxlength="32"
+          placeholder="请输入主页展示的昵称"
+          placeholder-class="input-placeholder"
+        />
+        <view class="field__error" wx:if="{{errors.nickname}}">{{errors.nickname}}</view>
+      </view>
 
       <view class="field" id="field-name">
         <view class="field__label">姓名<text class="field__required">*</text></view>
@@ -79,8 +96,9 @@
             wx:for="{{styles}}"
             wx:key="code"
             class="style-chip {{item.checked ? 'style-chip--on' : ''}}"
+            hover-class="style-chip--hover"
             data-code="{{item.code}}"
-            bindtap="toggleStyle"
+            catchtap="toggleStyle"
           >
             {{item.label}}
           </view>
@@ -136,7 +154,7 @@
               wx:if="{{item.type === 'image' && item.preview}}"
               class="work__media"
               src="{{item.preview}}"
-              mode="aspectFill"
+              mode="aspectFit"
               data-key="{{item.key}}"
               bindtap="previewWork"
             />

@@ -11,7 +11,7 @@ const mineMenu = [
   { key: 'schedule', label: '档期管理', icon: 'calendar' },
   { key: 'skills', label: '技能认证', icon: 'file-check' },
   { key: 'level', label: '我的等级', icon: 'award' },
-  { key: 'help', label: '帮助与反馈', icon: 'help', separator: true },
+  { key: 'feedback', label: '意见反馈', icon: 'help', separator: true },
   { key: 'about', label: '关于我们', icon: 'info' },
 ]
 

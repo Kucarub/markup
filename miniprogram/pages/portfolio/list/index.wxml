@@ -18,6 +18,16 @@
         <image class="icon icon--xs" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
       </view>
     </view>
+
+    <scroll-view class="style-filter" scroll-x>
+      <view
+        class="style-filter__chip {{activeStyle === item.code ? 'style-filter__chip--on' : ''}}"
+        wx:for="{{styleFilters}}"
+        wx:key="code"
+        data-code="{{item.code}}"
+        bindtap="onStyleFilter"
+      >{{item.label}}</view>
+    </scroll-view>
   </view>
 
   <view class="portfolio-content">
@@ -38,28 +48,51 @@
     <block wx:else>
       <view wx:if="{{list.length}}" class="portfolio-grid">
         <view
-          class="work-card"
-          wx:for="{{list}}"
-          wx:key="id"
-          data-id="{{item.id}}"
-          bindtap="onOpen"
-          bindlongpress="onLongPress"
-          hover-class="work-card--hover"
-          hover-stay-time="80"
+          class="portfolio-column"
+          wx:for="{{listColumns}}"
+          wx:for-item="column"
+          wx:for-index="columnIndex"
+          wx:key="columnIndex"
         >
-          <view class="work-card__cover">
-            <image class="work-card__img" src="{{item.cover}}" mode="aspectFill" lazy-load />
-            <view wx:if="{{item.isVideo}}" class="work-card__video">
-              <view class="work-card__play"></view>
+          <view
+            class="work-card"
+            wx:for="{{column}}"
+            wx:for-item="item"
+            wx:key="id"
+            data-id="{{item.id}}"
+            bindtap="onOpen"
+            bindlongpress="onLongPress"
+            hover-class="work-card--hover"
+            hover-stay-time="80"
+          >
+            <view class="work-card__cover {{item.isVideo ? 'work-card__cover--video' : ''}}">
+              <image
+                wx:if="{{!item.isVideo}}"
+                class="work-card__img"
+                src="{{item.cover}}"
+                mode="widthFix"
+                lazy-load
+              />
+              <block wx:else>
+                <image
+                  class="work-card__img work-card__img--video"
+                  src="{{item.cover}}"
+                  mode="aspectFill"
+                  lazy-load
+                />
+                <view class="work-card__video">
+                  <view class="work-card__play"></view>
+                </view>
+              </block>
+              <view class="work-card__order">#{{item.index}}</view>
             </view>
-            <view class="work-card__order">#{{item.index}}</view>
-          </view>
-          <view class="work-card__body">
-            <view class="work-card__title ellipsis">{{item.title || '未命名作品'}}</view>
-            <view class="work-card__tags" wx:if="{{item.labels.length}}">
-              <text class="tag tag--brand" wx:for="{{item.labels}}" wx:for-item="label" wx:key="*this">{{label}}</text>
+            <view class="work-card__body">
+              <view class="work-card__title ellipsis">{{item.title || '未命名作品'}}</view>
+              <view class="work-card__tags" wx:if="{{item.labels.length}}">
+                <text class="tag tag--brand" wx:for="{{item.labels}}" wx:for-item="label" wx:key="*this">{{label}}</text>
+              </view>
+              <view class="work-card__hint" wx:else>长按可排序 / 删除</view>
             </view>
-            <view class="work-card__hint" wx:else>长按可排序 / 删除</view>
           </view>
         </view>
       </view>

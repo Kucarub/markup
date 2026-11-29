@@ -6,11 +6,12 @@ const {
   setLoginRedirect,
 } = require('../../../utils/auth')
 const { fetchProfile } = require('../../../utils/guard')
-const { absoluteUrl } = require('../../../utils/upload')
-const { styleLabels } = require('../../../utils/dict')
+const { absoluteUrl, signWorkUrl } = require('../../../utils/upload')
+const { STYLE_OPTIONS, styleLabels } = require('../../../utils/dict')
 const env = require('../../../config/env')
 
-const PAGE_SIZE = 12
+const PAGE_SIZE = 100
+const STYLE_FILTERS = [{ code: '', label: '全部' }].concat(STYLE_OPTIONS)
 const DEVICE_KEY = 'device_id'
 const STATE_LABEL = {
   available: '可约',
@@ -44,6 +45,9 @@ Page({
     labels: [],
     scheduleDays: [],
     works: [],
+    workColumns: [[], []],
+    styleFilters: STYLE_FILTERS,
+    activeStyle: '',
     worksPage: 1,
     hasMore: false,
     loadingMore: false,
@@ -116,21 +120,39 @@ Page({
       .then((data) => {
         const mapped = (data.list || []).map((item) => ({
           id: item.id,
+          fileId: item.fileId,
           type: item.type,
           isVideo: item.type === 'video',
           // 对外展示优先水印版本（E14-02）
           cover: absoluteUrl(item.displayPath || item.path),
+          styles: item.styles || [],
           title: item.title,
         }))
-        const works = page === 1 ? mapped : this.data.works.concat(mapped)
+        this._allWorks = page === 1 ? mapped : (this._allWorks || []).concat(mapped)
         this.setData({
-          works,
           worksPage: page,
-          hasMore: works.length < (data.total || 0),
+          hasMore: false,
           loadingMore: false,
-        })
+        }, () => this.applyStyleFilter())
       })
       .catch(() => this.setData({ loadingMore: false }))
+  },
+
+  /** 按风格筛选并重建瀑布流；index 重排以适配放大预览 */
+  applyStyleFilter(activeStyle) {
+    const code = activeStyle === undefined ? this.data.activeStyle : activeStyle
+    const all = this._allWorks || []
+    const works = (code
+      ? all.filter((item) => (item.styles || []).indexOf(code) > -1)
+      : all.slice()
+    ).map((item, index) => ({ ...item, index }))
+    const workColumns = [[], []]
+    works.forEach((item, index) => workColumns[index % 2].push(item))
+    this.setData({ activeStyle: code, works, workColumns })
+  },
+
+  onStyleFilter(event) {
+    this.applyStyleFilter(event.currentTarget.dataset.code || '')
   },
 
   /** 本人预览不计 UV */
@@ -155,20 +177,43 @@ Page({
       .catch(() => visit(false))
   },
 
-  onPreviewWork(event) {
+  async onPreviewWork(event) {
     const index = Number(event.currentTarget.dataset.index)
     const item = this.data.works[index]
     if (!item) return
 
+    // 私有桶签名 15 分钟过期：点击时重新换取当前作品的访问地址
+    const refreshUrl = (work) => {
+      const cover = absoluteUrl(work.cover || '')
+      if (!work.fileId || !cover) return Promise.resolve(cover)
+      return signWorkUrl(work.fileId)
+        .then((signed) => absoluteUrl(signed.path))
+        .catch(() => cover)
+    }
+
+    const currentUrl = await refreshUrl(item)
+    if (!currentUrl) {
+      wx.showToast({ title: '图片地址已失效，请重新进入主页', icon: 'none' })
+      return
+    }
+
     if (item.isVideo) {
       const sources = this.data.works
         .filter((work) => work.isVideo)
-        .map((work) => ({ url: work.cover, type: 'video' }))
-      wx.previewMedia({ sources })
+        .map((work) => ({
+          url: work === item ? currentUrl : absoluteUrl(work.cover || ''),
+          type: 'video',
+        }))
+        .filter((source) => source.url)
+      const currentIndex = sources.findIndex((source) => source.url === currentUrl)
+      wx.previewMedia({ sources, current: currentIndex >= 0 ? currentIndex : 0 })
       return
     }
-    const urls = this.data.works.filter((work) => !work.isVideo).map((work) => work.cover)
-    wx.previewImage({ current: item.cover, urls })
+
+    const urls = this.data.works
+      .map((work, workIndex) => (workIndex === index ? currentUrl : absoluteUrl(work.cover || '')))
+      .filter(Boolean)
+    wx.previewImage({ current: currentUrl, urls })
   },
 
   onContact() {

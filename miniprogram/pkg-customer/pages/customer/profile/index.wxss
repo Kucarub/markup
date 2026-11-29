@@ -1,0 +1,41 @@
+.customer-profile {
+  padding-bottom: 60rpx;
+}
+
+.profile-head {
+  padding: 40rpx 32rpx 28rpx;
+}
+
+.profile-sub {
+  margin-top: 12rpx;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.profile-card {
+  margin: 0 32rpx;
+  padding: 32rpx;
+}
+
+.picker--field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 88rpx;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  border: 2rpx solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card);
+  color: var(--color-text-regular);
+  font-size: 28rpx;
+}
+
+.picker__placeholder {
+  color: var(--color-text-placeholder);
+}
+
+.profile-submit {
+  margin-top: 36rpx;
+}

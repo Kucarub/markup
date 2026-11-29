@@ -52,17 +52,13 @@ Page({
         const isArtist = profileInfo.role === 'artist'
         const profileCompleted = Boolean(profileInfo.profileCompleted)
         const baseMenu = menuFor(profileInfo.role)
-        const menu = isArtist
-          ? [
-              {
-                key: 'profile',
-                label: '完善个人信息',
-                icon: 'file-check',
-                note: profileCompleted ? '已完善' : '待完善',
-              },
-            ].concat(baseMenu)
-          : baseMenu
-        this.setData({ isArtist, profileCompleted, menu })
+        const profileEntry = {
+          key: 'profile',
+          label: '完善个人信息',
+          icon: 'file-check',
+          note: isArtist ? (profileCompleted ? '已完善' : '待完善') : '',
+        }
+        this.setData({ isArtist, profileCompleted, menu: [profileEntry].concat(baseMenu) })
         return profileInfo
       })
       .then((profileInfo) => this.loadDisplayProfile(profileInfo))
@@ -78,8 +74,31 @@ Page({
       completeness: 0,
     }
     if (!this.data.isArtist) {
-      this.setData({ profile: base, stats: [] })
-      return null
+      return request
+        .get('/api/customer/me', null, { showError: false })
+        .then((customer) => {
+          const completed = Boolean(customer && customer.nickname && customer.city && customer.district)
+          const city = customer
+            ? [customer.city, customer.district].filter(Boolean).join('')
+            : ''
+          const menu = this.data.menu.map((item) =>
+            item.key === 'profile' ? { ...item, note: completed ? '已完善' : '待完善' } : item,
+          )
+          this.setData({
+            profile: {
+              ...base,
+              name: (customer && customer.nickname) || base.name,
+              city: city || '未填写',
+            },
+            menu,
+            stats: [],
+          })
+          return customer
+        })
+        .catch(() => {
+          this.setData({ profile: base, stats: [] })
+          return null
+        })
     }
     return request
       .get('/api/artist/me', null, { showError: false })
@@ -90,7 +109,7 @@ Page({
         }
         this.setData({
           profile: {
-            name: artist.name || base.name,
+            name: artist.nickname || artist.name || base.name,
             avatar: base.avatar,
             city: artist.city || '未填写',
             completeness: computeCompleteness(artist),
@@ -164,11 +183,11 @@ Page({
   },
 
   onEditProfile() {
-    if (this.data.isArtist) {
-      wx.navigateTo({ url: '/pkg-artist/pages/artist/apply/index' })
-      return
-    }
-    this.toast('客户资料编辑功能将在下一版本开放')
+    wx.navigateTo({
+      url: this.data.isArtist
+        ? '/pkg-artist/pages/artist/apply/index'
+        : '/pkg-customer/pages/customer/profile/index',
+    })
   },
 
   onCreditTap() {
@@ -198,7 +217,7 @@ Page({
   onMenuTap(event) {
     const { key, label } = event.currentTarget.dataset
     if (key === 'profile') {
-      wx.navigateTo({ url: '/pkg-artist/pages/artist/apply/index' })
+      this.onEditProfile()
       return
     }
     if (key === 'role') {
@@ -219,6 +238,10 @@ Page({
     }
     if (key === 'schedule') {
       wx.navigateTo({ url: '/pkg-artist/pages/artist/schedule/index' })
+      return
+    }
+    if (key === 'feedback') {
+      wx.navigateTo({ url: '/pages/feedback/index' })
       return
     }
     if (key === 'about') {

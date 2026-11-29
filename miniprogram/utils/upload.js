@@ -143,10 +143,34 @@ function uploadWatermarkFile(filePath, size) {
     )
 }
 
+/**
+ * 上传意见反馈图片（scene=feedback）。
+ * @returns {Promise<{fileId: number}>}
+ */
+function uploadFeedbackFile(filePath, size) {
+  const ext = extOf(filePath) || 'jpg'
+  const mimeType = MIME_BY_EXT[ext]
+  if (!mimeType || mimeType.indexOf('video/') === 0) {
+    return Promise.reject(new Error('仅支持 jpg / png / webp 图片'))
+  }
+  return request
+    .post(
+      '/api/upload/sign',
+      { scene: 'feedback', fileName: `feedback-${Date.now()}.${ext}`, mimeType, size },
+      { showError: false },
+    )
+    .then((sign) =>
+      readFile(filePath)
+        .then((buffer) => putBinary(`${env.baseURL}${sign.uploadPath}`, buffer, mimeType))
+        .then((uploaded) => ({ fileId: uploaded.fileId })),
+    )
+}
+
 module.exports = {
   uploadWorkFile,
   uploadWatermarkFile,
   uploadAvatarFile,
+  uploadFeedbackFile,
   signWorkUrl,
   absoluteUrl,
 }

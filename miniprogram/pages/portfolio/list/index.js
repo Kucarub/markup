@@ -2,9 +2,10 @@ const request = require('../../../utils/request')
 const { getToken } = require('../../../utils/auth')
 const { businessGuard, fetchProfile } = require('../../../utils/guard')
 const { absoluteUrl } = require('../../../utils/upload')
-const { styleLabels } = require('../../../utils/dict')
+const { STYLE_OPTIONS, styleLabels } = require('../../../utils/dict')
 
-const PAGE_SIZE = 12
+const PAGE_SIZE = 100
+const STYLE_FILTERS = [{ code: '', label: '全部' }].concat(STYLE_OPTIONS)
 
 /**
  * 作品管理列表（E5-02 / E5-03 / E5-07）。
@@ -17,6 +18,9 @@ Page({
     loading: true,
     artistId: null,
     list: [],
+    listColumns: [[], []],
+    styleFilters: STYLE_FILTERS,
+    activeStyle: '',
     page: 1,
     total: 0,
     hasMore: false,
@@ -95,21 +99,33 @@ Page({
           labels: styleLabels(item.styles),
           index: item.sort + 1,
         }))
-        const list = append ? this.data.list.concat(mapped) : mapped
+        this._allList = append ? (this._allList || []).concat(mapped) : mapped
         this.setData({
-          list,
           page,
-          total: data.total || 0,
-          hasMore: list.length < (data.total || 0),
+          hasMore: false,
           counts,
           belowThreshold: counts.image < counts.minImages && counts.video < 1,
           loading: false,
           loadingMore: false,
-        })
+        }, () => this.applyStyleFilter())
       })
       .catch(() => {
         this.setData({ loading: false, loadingMore: false })
       })
+  },
+
+  /** 按风格筛选并重建两列瀑布流 */
+  applyStyleFilter(activeStyle) {
+    const code = activeStyle === undefined ? this.data.activeStyle : activeStyle
+    const all = this._allList || []
+    const list = code ? all.filter((item) => (item.styles || []).indexOf(code) > -1) : all.slice()
+    const listColumns = [[], []]
+    list.forEach((item, index) => listColumns[index % 2].push(item))
+    this.setData({ activeStyle: code, list, listColumns, total: list.length })
+  },
+
+  onStyleFilter(event) {
+    this.applyStyleFilter(event.currentTarget.dataset.code || '')
   },
 
   onCreate() {

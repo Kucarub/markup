@@ -13,7 +13,7 @@
         wx:if="{{preview && type === 'image'}}"
         class="edit__cover"
         src="{{preview}}"
-        mode="aspectFill"
+        mode="aspectFit"
       />
       <view wx:elif="{{type === 'video'}}" class="edit__cover edit__cover--video">
         <view class="work__play"></view>
@@ -43,7 +43,7 @@
             wx:if="{{item.type === 'image'}}"
             class="work__media"
             src="{{item.preview}}"
-            mode="aspectFill"
+            mode="aspectFit"
           />
           <view wx:else class="work__media work__media--video">
             <view class="work__play"></view>
@@ -103,8 +103,9 @@
             wx:for="{{styleOptions}}"
             wx:key="code"
             class="style-chip {{item.checked ? 'style-chip--on' : ''}}"
+            hover-class="style-chip--hover"
             data-code="{{item.code}}"
-            bindtap="toggleStyle"
+            catchtap="toggleStyle"
           >
             {{item.label}}
           </view>

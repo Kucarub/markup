@@ -34,6 +34,7 @@ const workSchema = z.object({
  */
 const applySchema = z.object({
   name: z.string().trim().min(2, '姓名至少 2 个字').max(32),
+  nickname: z.string().trim().min(1, '昵称不能为空').max(32, '昵称不超过 32 个字').optional(),
   city: z.string().trim().min(1, '请选择所在城市').max(32),
   district: z.string().trim().max(32).optional(),
   years: z.coerce.number().int('从业年限需为整数').min(0).max(60).optional(),
@@ -92,7 +93,10 @@ async function buildArtistDetail(artistId: number) {
   const prisma = getPrisma()
   const artist = await prisma.artist.findUnique({
     where: { id: artistId },
-    include: { portfolios: { orderBy: { sort: 'asc' } } },
+    include: {
+      user: { select: { nickname: true } },
+      portfolios: { orderBy: { sort: 'asc' } },
+    },
   })
   if (!artist) throw AppError.notFound('入驻资料不存在')
 
@@ -109,6 +113,7 @@ async function buildArtistDetail(artistId: number) {
   return {
     id: artist.id,
     name: artist.name,
+    nickname: artist.user?.nickname || null,
     city: artist.city,
     district: artist.district,
     years: artist.years,
@@ -172,6 +177,10 @@ artistRouter.post(
       const saved = existing
         ? await tx.artist.update({ where: { id: existing.id }, data })
         : await tx.artist.create({ data: { userId, ...data } })
+
+      if (input.nickname !== undefined) {
+        await tx.userAuth.update({ where: { id: userId }, data: { nickname: input.nickname } })
+      }
 
       await tx.artistPortfolio.deleteMany({ where: { artistId: saved.id } })
       await tx.artistPortfolio.createMany({
@@ -403,7 +412,7 @@ async function buildPublicProfile(artistId: number) {
   const artist = await prisma.artist.findUnique({
     where: { id: artistId },
     include: {
-      user: { select: { avatarUrl: true } },
+      user: { select: { avatarUrl: true, nickname: true } },
       portfolios: {
         orderBy: [{ sort: 'asc' }, { id: 'asc' }],
         take: 60,
@@ -440,9 +449,13 @@ async function buildPublicProfile(artistId: number) {
     }),
   ])
 
+  const displayName = artist.user?.nickname || artist.name
+
   return {
     id: artist.id,
-    name: artist.name,
+    name: displayName,
+    nickname: artist.user?.nickname || null,
+    realName: artist.name,
     city: artist.city,
     district: artist.district,
     years: artist.years,

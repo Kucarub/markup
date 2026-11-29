@@ -33,6 +33,7 @@ model UserAuth {
   notifications   Notification[]
   subscribeRecords SubscribeRecord[]
   reports         Report[]
+  feedbacks       Feedback[]
   reviewsFrom   Review[]      @relation("ReviewFrom")
   reviewsTo     Review[]      @relation("ReviewTo")
   credit        CreditScore?
@@ -410,6 +411,41 @@ model Report {
   @@unique([reporterId, targetType, targetId, date], map: "uniq_reporter_target_date")
   @@index([status])
   @@map("report")
+}
+
+/// 意见反馈：问题类型 + 建议（≤500 字）+ 最多 5 张图片
+model Feedback {
+  id           Int            @id @default(autoincrement())
+  userId       Int            @map("user_id")
+  /// bug | account | order | content | other
+  type         String         @db.VarChar(32)
+  content      String         @db.VarChar(500)
+  /// pending | handled | ignored
+  status       String         @default("pending") @db.VarChar(16)
+  handleResult String?        @map("handle_result") @db.VarChar(500)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  user   UserAuth        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  images FeedbackImage[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("feedback")
+}
+
+/// 意见反馈图片（fileId 指向 feedback 场景的私有文件）
+model FeedbackImage {
+  id         Int      @id @default(autoincrement())
+  feedbackId Int      @map("feedback_id")
+  fileId     Int      @map("file_id")
+  sort       Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  feedback Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId, sort])
+  @@map("feedback_image")
 }
 
 /// 埋点事件（漏斗与看板数据源）

@@ -1,4 +1,5 @@
 const request = require('../../../../utils/request')
+const { getUserId } = require('../../../../utils/auth')
 const { fetchProfile, clearProfileCache } = require('../../../../utils/guard')
 const { uploadWorkFile, uploadWatermarkFile, absoluteUrl } = require('../../../../utils/upload')
 const { chooseMedia, compressImageToLimit, fileSize, IMAGE_LIMIT } = require('../../../../utils/media')
@@ -49,6 +50,14 @@ Page({
     uploading: false,
     uploadProgress: 0,
     saving: false,
+  },
+
+  /** 从后台/预览返回时，清掉可能残留的上传中状态，避免“添加作品”被误拦截 */
+  onShow() {
+    const busy = this.data.pending.some((item) =>
+      ['compressing', 'uploading', 'watermarking'].indexOf(item.status) > -1,
+    )
+    if (!busy && this.data.uploading) this.setData({ uploading: false })
   },
 
   onLoad(query) {
@@ -105,7 +114,14 @@ Page({
         if (!data) return
         const found = (data.list || []).filter((item) => item.id === this.data.portfolioId)[0]
         if (found) {
-          this.setData({ preview: absoluteUrl(found.path), type: found.type })
+          const styles = Array.isArray(found.styles) ? found.styles : []
+          this.setData({
+            preview: absoluteUrl(found.path),
+            type: found.type,
+            title: found.title || this.data.title,
+            selectedStyles: styles,
+            styleOptions: buildStyleOptions(styles),
+          })
         }
       })
       .catch(() => {})
@@ -141,6 +157,7 @@ Page({
         const additions = files.map((file, index) => ({
           key: `pending-${base}-${index}`,
           rawPath: file.path,
+          localPath: file.path,
           path: file.path,
           size: file.size,
           type: file.type,
@@ -181,6 +198,7 @@ Page({
         this.patchPending(key, { status: 'compressing' })
         const compressed = await compressImageToLimit(current.rawPath)
         this.patchPending(key, {
+          localPath: compressed.path,
           path: compressed.path,
           size: compressed.size,
           preview: compressed.path,
@@ -210,8 +228,10 @@ Page({
       if (current.type === 'image' && !current.watermarkFileId) {
         this.patchPending(key, { status: 'watermarking' })
         const profile = await fetchProfile().catch(() => null)
-        const text = `${(profile && profile.nickname) || '兰妆有约'} · 兰妆有约`
-        const wmPath = await makeWatermarkedImage(current.path, text)
+        const name = (profile && profile.nickname) || '兰妆有约'
+        const userId = (profile && profile.userId) || getUserId() || ''
+        const text = `${name} · ID:${userId} · 兰妆有约`
+        const wmPath = await makeWatermarkedImage(current.localPath || current.rawPath, text)
         const wmSize = await fileSize(wmPath)
         const watermark = await uploadWatermarkFile(wmPath, wmSize)
         this.patchPending(key, { watermarkFileId: watermark.fileId, status: 'done' })
@@ -236,7 +256,8 @@ Page({
       return
     }
     if (item.status === 'done' && item.type === 'image') {
-      wx.previewImage({ current: item.path, urls: [item.path] })
+      const previewUrl = absoluteUrl(item.path)
+      wx.previewImage({ current: previewUrl, urls: [previewUrl] })
     }
   },
 
@@ -256,7 +277,8 @@ Page({
   },
 
   toggleStyle(event) {
-    const code = event.currentTarget.dataset.code
+    const code = event.currentTarget.dataset.code || event.target.dataset.code
+    if (!code) return
     const selected = this.data.selectedStyles.slice()
     const index = selected.indexOf(code)
     if (index > -1) {

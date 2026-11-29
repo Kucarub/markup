@@ -19,6 +19,7 @@
     "pages/artist/portfolio/edit/index",
     "pages/artist/detail/index",
     "pages/report/index",
+    "pages/feedback/index",
     "pages/dev/tokens/index"
   ],
   "subPackages": [
@@ -30,7 +31,7 @@
     {
       "root": "pkg-customer",
       "name": "customer",
-      "pages": ["pages/demand/create/index", "pages/search/list/index"]
+      "pages": ["pages/demand/create/index", "pages/search/list/index", "pages/customer/profile/index"]
     }
   ],
   "preloadRule": {

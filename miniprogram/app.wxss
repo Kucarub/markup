@@ -1,3 +1,33 @@
 @import './styles/tokens.wxss';
 @import './styles/base.wxss';
 @import './styles/segmented-tabs.wxss';
+
+/* 作品风格筛选条（管理页 / 主页预览共用） */
+.style-filter {
+  display: flex;
+  width: 100%;
+  padding: 0 32rpx 20rpx;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.style-filter__chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 56rpx;
+  margin-right: 14rpx;
+  padding: 0 24rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-size: 22rpx;
+}
+
+.style-filter__chip--on {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+  font-weight: 600;
+}

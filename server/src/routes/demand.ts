@@ -181,7 +181,7 @@ async function loadArtistCards(artistIds: number[]): Promise<Map<number, ArtistC
   const [artists, covers, counts, schedules] = await Promise.all([
     prisma.artist.findMany({
       where: { id: { in: artistIds } },
-      include: { user: { select: { avatarUrl: true } } },
+      include: { user: { select: { avatarUrl: true, nickname: true } } },
     }),
     prisma.artistPortfolio.findMany({
       where: { artistId: { in: artistIds } },
@@ -219,7 +219,8 @@ async function loadArtistCards(artistIds: number[]): Promise<Map<number, ArtistC
       artist.id,
       {
         id: artist.id,
-        name: artist.name,
+        name: artist.user?.nickname || artist.name,
+        nickname: artist.user?.nickname || null,
         city: artist.city,
         district: artist.district,
         years: artist.years,

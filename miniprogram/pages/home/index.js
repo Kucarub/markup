@@ -145,7 +145,7 @@ Page({
         }
         this.setData({
           profile: {
-            name: artist.name || nickname || '化妆师',
+            name: artist.nickname || artist.name || nickname || '化妆师',
             avatar,
             level: (artist.credit && artist.credit.level) || '',
             city: artist.city || '',

@@ -14,6 +14,7 @@ import { customerRouter } from './customer'
 import { demandRouter } from './demand'
 import { creditRouter } from './credit'
 import { eventRouter } from './events'
+import { feedbackRouter } from './feedback'
 import { healthRouter } from './health'
 import { notificationRouter } from './notification'
 import { portfolioRouter } from './portfolio'
@@ -52,6 +53,7 @@ apiRouter.use(subscriptionRouter)
 apiRouter.use(notificationRouter)
 apiRouter.use(searchRouter)
 apiRouter.use(reportRouter)
+apiRouter.use(feedbackRouter)
 apiRouter.use(eventRouter)
 apiRouter.use(wechatCallbackRouter)
 apiRouter.use(fileRouter)

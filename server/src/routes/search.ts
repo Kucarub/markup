@@ -84,7 +84,7 @@ searchRouter.get(
         intro: true,
         lat: true,
         lng: true,
-        user: { select: { avatarUrl: true } },
+        user: { select: { avatarUrl: true, nickname: true } },
       },
     })
 
@@ -155,7 +155,8 @@ searchRouter.get(
           const cover = coverByArtist.get(artist.id)
           return {
             id: artist.id,
-            name: artist.name,
+            name: artist.user?.nickname || artist.name,
+            nickname: artist.user?.nickname || null,
             city: artist.city,
             district: artist.district,
             years: artist.years,

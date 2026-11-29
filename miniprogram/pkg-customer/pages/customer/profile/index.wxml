@@ -1,0 +1,62 @@
+<view class="screen customer-profile">
+  <view class="profile-head">
+    <text class="kicker">PROFILE</text>
+    <view class="page-heading">完善个人信息</view>
+    <view class="profile-sub">完善资料后，预约与沟通会更顺畅</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="card empty">加载中…</view>
+
+  <view wx:else class="card profile-card">
+    <view class="field">
+      <view class="field__label">
+        昵称
+        <text class="field__label-note">必填，≤32 字</text>
+      </view>
+      <input
+        class="input"
+        value="{{nickname}}"
+        maxlength="32"
+        placeholder="请输入昵称"
+        placeholder-class="input-placeholder"
+        bindinput="onNicknameInput"
+      />
+    </view>
+
+    <view class="field">
+      <view class="field__label">所在城市</view>
+      <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityChange">
+        <view class="picker picker--field">
+          <text class="{{city ? '' : 'picker__placeholder'}}">{{city || '请选择城市'}}</text>
+          <image class="icon icon--xs" src="/assets/icons/chevron-down.svg" mode="aspectFit" />
+        </view>
+      </picker>
+    </view>
+
+    <view class="field">
+      <view class="field__label">
+        所在区域
+        <text class="field__label-note">选填，≤32 字</text>
+      </view>
+      <input
+        class="input"
+        value="{{district}}"
+        maxlength="32"
+        placeholder="例如：浦东新区"
+        placeholder-class="input-placeholder"
+        bindinput="onDistrictInput"
+      />
+    </view>
+
+    <view class="field__hint">资料仅用于同城服务匹配与预约沟通，不会公开你的手机号。</view>
+
+    <button
+      class="btn btn--primary btn--block profile-submit"
+      bindtap="submit"
+      loading="{{saving}}"
+      disabled="{{saving}}"
+    >
+      保存资料
+    </button>
+  </view>
+</view>

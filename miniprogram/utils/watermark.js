@@ -10,6 +10,17 @@
 const MAX_EDGE = 1080
 const EXPORT_QUALITY = 0.85
 
+/**
+ * 微信小程序本地临时路径可能是 http://tmp/... 或 http://usr/...，
+ * 这类并非网络地址；只拦截真正的 http(s) 远端地址。
+ */
+function isRemotePath(filePath) {
+  const value = String(filePath || '')
+  if (/^https:\/\//i.test(value)) return true
+  if (/^http:\/\//i.test(value)) return !/^http:\/\/(tmp|usr)\//i.test(value)
+  return false
+}
+
 function readImageInfo(filePath) {
   return new Promise((resolve, reject) => {
     wx.getImageInfo({
@@ -20,7 +31,7 @@ function readImageInfo(filePath) {
   })
 }
 
-function drawWatermark(canvas, width, height, text) {
+function drawWatermark(canvas, width, height, text, filePath) {
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, width, height)
   const img = canvas.createImage()
@@ -60,13 +71,16 @@ function drawWatermark(canvas, width, height, text) {
  * @returns {Promise<string>} 水印图临时文件路径
  */
 async function makeWatermarkedImage(filePath, text) {
+  if (!filePath || isRemotePath(filePath)) {
+    throw new Error('水印生成需要本地图片路径')
+  }
   const info = await readImageInfo(filePath)
   const scale = Math.min(1, MAX_EDGE / Math.max(info.width, info.height))
   const width = Math.max(1, Math.round(info.width * scale))
   const height = Math.max(1, Math.round(info.height * scale))
 
   const canvas = wx.createOffscreenCanvas({ type: '2d', width, height })
-  await drawWatermark(canvas, width, height, text)
+  await drawWatermark(canvas, width, height, text, filePath)
 
   const dataUrl = canvas.toDataURL('image/jpeg', EXPORT_QUALITY)
   const base64 = String(dataUrl || '').split(',')[1] || ''

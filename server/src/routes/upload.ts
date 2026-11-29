@@ -23,7 +23,7 @@ export const fileRouter = Router()
 const SENSITIVE_SCENES = new Set(['id_card', 'license'])
 
 const signSchema = z.object({
-  scene: z.enum(['portfolio', 'watermark', 'avatar', 'license', 'id_card', 'report']),
+  scene: z.enum(['portfolio', 'watermark', 'avatar', 'license', 'id_card', 'report', 'feedback']),
   fileName: z.string().min(1).max(128),
   mimeType: z.string().min(3).max(64),
   size: z.coerce.number().int().positive('文件大小不合法'),

@@ -11,6 +11,7 @@ const ID_CARD_RE = /^\d{17}[\dXx]$/
 
 /** 表单字段 → 页面锚点，用于校验失败定位 */
 const FIELD_ANCHOR = {
+  nickname: 'field-nickname',
   name: 'field-name',
   city: 'field-city',
   years: 'field-years',
@@ -33,6 +34,7 @@ Page({
     cityIndex: -1,
     styles: STYLE_OPTIONS.map((item) => ({ ...item, checked: false })),
     form: {
+      nickname: '',
       name: '',
       city: '',
       district: '',
@@ -97,6 +99,7 @@ Page({
 
         this.applyForm(
           {
+            nickname: artist.nickname || '',
             name: artist.name,
             city: artist.city,
             district: artist.district || '',
@@ -142,7 +145,8 @@ Page({
   },
 
   toggleStyle(event) {
-    const code = event.currentTarget.dataset.code
+    const code = event.currentTarget.dataset.code || event.target.dataset.code
+    if (!code) return
     const styles = this.data.styles.map((item) => ({ ...item }))
     const target = styles.find((item) => item.code === code)
     if (!target) return
@@ -182,6 +186,11 @@ Page({
         ;(res.tempFiles || []).forEach((file, index) => {
           this.addWork(file, `${Date.now()}-${index}`)
         })
+      },
+      fail: (error) => {
+        const message = (error && error.errMsg) || ''
+        if (message.indexOf('cancel') > -1) return
+        wx.showToast({ title: message || '选择作品失败', icon: 'none' })
       },
     })
   },
@@ -300,6 +309,8 @@ Page({
     const errors = {}
     const years = Number(form.years)
 
+    if (!form.nickname || !form.nickname.trim()) errors.nickname = '请填写昵称'
+    if (form.nickname && form.nickname.trim().length > 32) errors.nickname = '昵称不超过 32 个字'
     if (!form.name || form.name.trim().length < 2) errors.name = '请填写真实姓名（至少 2 个字）'
     if (!form.city) errors.city = '请选择所在城市'
     if (form.years !== '' && (!Number.isInteger(years) || years < 0 || years > 60)) {
@@ -329,6 +340,7 @@ Page({
 
     const { form, mode } = this.data
     const payload = {
+      nickname: form.nickname.trim(),
       name: form.name.trim(),
       city: form.city,
       district: form.district.trim(),

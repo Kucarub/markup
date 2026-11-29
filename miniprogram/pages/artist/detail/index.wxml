@@ -148,26 +148,59 @@
     <view class="section">
       <view class="section-heading">
         <text class="section-title">作品集</text>
-        <text class="muted">共 {{profile.worksTotal}} 个</text>
+        <text class="muted">共 {{works.length}} 个</text>
       </view>
+
+      <scroll-view class="style-filter" scroll-x>
+        <view
+          class="style-filter__chip {{activeStyle === item.code ? 'style-filter__chip--on' : ''}}"
+          wx:for="{{styleFilters}}"
+          wx:key="code"
+          data-code="{{item.code}}"
+          bindtap="onStyleFilter"
+        >{{item.label}}</view>
+      </scroll-view>
 
       <view wx:if="{{works.length}}" class="works-grid">
         <view
-          class="work-item"
-          wx:for="{{works}}"
-          wx:key="id"
-          data-index="{{index}}"
-          bindtap="onPreviewWork"
-          hover-class="work-item--hover"
-          hover-stay-time="80"
+          class="work-column"
+          wx:for="{{workColumns}}"
+          wx:for-item="column"
+          wx:for-index="columnIndex"
+          wx:key="columnIndex"
         >
-          <view class="work-item__cover">
-            <image class="work-item__img" src="{{item.cover}}" mode="aspectFill" lazy-load />
-            <view wx:if="{{item.isVideo}}" class="work-item__play">
-              <view class="work-item__tri"></view>
+          <view
+            class="work-item"
+            wx:for="{{column}}"
+            wx:for-item="item"
+            wx:key="id"
+            data-index="{{item.index}}"
+            bindtap="onPreviewWork"
+            hover-class="work-item--hover"
+            hover-stay-time="80"
+          >
+            <view class="work-item__cover {{item.isVideo ? 'work-item__cover--video' : ''}}">
+              <image
+                wx:if="{{!item.isVideo}}"
+                class="work-item__img"
+                src="{{item.cover}}"
+                mode="widthFix"
+                lazy-load
+              />
+              <block wx:else>
+                <image
+                  class="work-item__img work-item__img--video"
+                  src="{{item.cover}}"
+                  mode="aspectFill"
+                  lazy-load
+                />
+                <view class="work-item__play">
+                  <view class="work-item__tri"></view>
+                </view>
+              </block>
             </view>
+            <view class="work-item__title ellipsis">{{item.title}}</view>
           </view>
-          <view class="work-item__title ellipsis">{{item.title}}</view>
         </view>
       </view>
 

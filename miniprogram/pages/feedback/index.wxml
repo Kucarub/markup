@@ -1,0 +1,85 @@
+<view class="screen feedback-page">
+  <view class="feedback-head">
+    <text class="kicker">FEEDBACK</text>
+    <view class="page-heading">意见反馈</view>
+    <view class="feedback-sub">告诉我们你遇到的问题或建议，我们会认真查看</view>
+  </view>
+
+  <view class="card feedback-card">
+    <view class="field">
+      <view class="field__label">问题类型</view>
+      <view class="feedback-types">
+        <view
+          wx:for="{{types}}"
+          wx:key="code"
+          class="feedback-type {{type === item.code ? 'feedback-type--on' : ''}}"
+          hover-class="feedback-type--hover"
+          data-code="{{item.code}}"
+          catchtap="onPickType"
+        >
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view class="field">
+      <view class="field__label">
+        建议内容
+        <text class="field__label-note">{{content.length}}/{{maxContent}}</text>
+      </view>
+      <textarea
+        class="textarea feedback-textarea"
+        value="{{content}}"
+        maxlength="{{maxContent}}"
+        placeholder="请描述遇到的问题或你的建议，最多 500 字"
+        placeholder-class="input-placeholder"
+        bindinput="onContentInput"
+      />
+    </view>
+
+    <view class="field">
+      <view class="field__label">
+        问题截图
+        <text class="field__label-note">选填，最多 {{maxImages}} 张</text>
+      </view>
+      <view class="feedback-images">
+        <view wx:for="{{images}}" wx:key="key" class="feedback-image">
+          <image class="feedback-image__img" src="{{item.path}}" mode="aspectFill" />
+          <view wx:if="{{item.status === 'uploading'}}" class="feedback-image__mask">上传中</view>
+          <view
+            wx:elif="{{item.status === 'error'}}"
+            class="feedback-image__mask feedback-image__mask--error"
+            data-key="{{item.key}}"
+            catchtap="retryImage"
+          >
+            {{item.message || '上传失败，点击重试'}}
+          </view>
+          <view
+            class="feedback-image__remove"
+            data-key="{{item.key}}"
+            catchtap="removeImage"
+          >×</view>
+        </view>
+
+        <view
+          wx:if="{{images.length < maxImages}}"
+          class="feedback-image feedback-image--add"
+          hover-class="feedback-image--add-hover"
+          catchtap="chooseImages"
+        >
+          <image class="icon icon--md" src="/assets/icons/plus.svg" mode="aspectFit" />
+          <view class="feedback-image__add-text">添加图片</view>
+        </view>
+      </view>
+    </view>
+
+    <button
+      class="btn btn--primary btn--block feedback-submit"
+      bindtap="submit"
+      loading="{{submitting}}"
+      disabled="{{submitting}}"
+    >
+      提交反馈
+    </button>
+  </view>
+</view>
