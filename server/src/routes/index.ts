@@ -3,6 +3,8 @@ import { adminAuditLogRouter } from './admin/auditLogs'
 import { adminAuditRouter } from './admin/audits'
 import { adminAuthRouter } from './admin/auth'
 import { adminDemandRouter } from './admin/demands'
+import { adminFeedbackRouter } from './admin/feedback'
+import { adminPointRouter } from './admin/points'
 import { adminPortfolioRouter } from './admin/portfolios'
 import { adminReportRouter } from './admin/reports'
 import { adminServiceOrderRouter } from './admin/serviceOrders'
@@ -18,6 +20,7 @@ import { feedbackRouter } from './feedback'
 import { healthRouter } from './health'
 import { notificationRouter } from './notification'
 import { portfolioRouter } from './portfolio'
+import { pointsRouter } from './points'
 import { reportRouter } from './report'
 import { reviewRouter } from './review'
 import { scheduleRouter } from './schedule'
@@ -35,10 +38,12 @@ apiRouter.use(authRouter)
 apiRouter.use(adminAuthRouter)
 apiRouter.use(adminAuditRouter)
 apiRouter.use(adminUserRouter)
+apiRouter.use(adminPointRouter)
 apiRouter.use(adminDemandRouter)
 apiRouter.use(adminServiceOrderRouter)
 apiRouter.use(adminPortfolioRouter)
 apiRouter.use(adminReportRouter)
+apiRouter.use(adminFeedbackRouter)
 apiRouter.use(adminAuditLogRouter)
 apiRouter.use(adminStatsRouter)
 apiRouter.use(artistRouter)
@@ -49,6 +54,7 @@ apiRouter.use(demandRouter)
 apiRouter.use(serviceOrderRouter)
 apiRouter.use(reviewRouter)
 apiRouter.use(creditRouter)
+apiRouter.use(pointsRouter)
 apiRouter.use(subscriptionRouter)
 apiRouter.use(notificationRouter)
 apiRouter.use(searchRouter)

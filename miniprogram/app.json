@@ -14,6 +14,8 @@
     "pages/settings/index/index",
     "pages/launch/index",
     "pages/auth/login/index",
+    "pages/invite/index",
+    "pages/points/index",
     "pages/auth/role/index",
     "pages/apply/status/index",
     "pages/artist/portfolio/edit/index",

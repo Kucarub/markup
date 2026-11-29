@@ -10,7 +10,7 @@
 require('dotenv').config()
 const { PrismaClient } = require('@prisma/client')
 
-const BASE = process.env.VERIFY_BASE || 'http://127.0.0.1:3000'
+const BASE = process.env.VERIFY_BASE || 'http://127.0.0.1:3100'
 const prisma = new PrismaClient()
 
 let passed = 0

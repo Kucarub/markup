@@ -142,3 +142,51 @@
 .feedback-submit {
   margin-top: 32rpx;
 }
+
+.mail-card {
+  margin: 24rpx 32rpx 0;
+  padding: 32rpx;
+}
+
+.mail-card__title {
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.mail-card__desc {
+  margin-top: 12rpx;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.7;
+}
+
+.mail-card__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+}
+
+.mail-card__email {
+  color: var(--color-primary);
+  font-size: 26rpx;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.mail-card__copy {
+  flex: 0 0 auto;
+  padding: 10rpx 20rpx;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: 22rpx;
+}
+
+.mail-card__copy--hover {
+  opacity: 0.82;
+}

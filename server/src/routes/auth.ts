@@ -20,6 +20,8 @@ const wxLoginSchema = z.object({
   code: z.string().min(1, 'code 不能为空'),
   nickname: z.string().max(64).optional(),
   avatarUrl: z.string().max(512).optional(),
+  /** 邀请人 userId，仅新用户首次注册时生效 */
+  inviterId: z.coerce.number().int().positive().optional(),
 })
 
 const roleSchema = z.object({
@@ -54,6 +56,7 @@ async function buildProfile(userId: number) {
     needRoleSelect: !user.role,
     nickname: user.nickname,
     avatarUrl: user.avatarUrl,
+    points: user.points,
     profileId: entity?.id ?? null,
     profileStatus,
     profileCompleted:
@@ -92,31 +95,73 @@ authRouter.post(
 authRouter.post(
   '/auth/wx-login',
   asyncHandler(async (req, res) => {
-    const { code, nickname, avatarUrl } = wxLoginSchema.parse(req.body)
+    const { code, nickname, avatarUrl, inviterId } = wxLoginSchema.parse(req.body)
     const { openid, unionid } = await code2session(code)
 
     const prisma = getPrisma()
-    const existing = await prisma.userAuth.findUnique({ where: { openid } })
-    const user = existing
-      ? await prisma.userAuth.update({
-          where: { openid },
-          data: {
-            lastLoginAt: new Date(),
-            ...(unionid ? { unionid } : {}),
-            ...(nickname ? { nickname } : {}),
-            ...(avatarUrl ? { avatarUrl } : {}),
-          },
-        })
-      : await prisma.userAuth.create({
-          data: { openid, unionid, nickname, avatarUrl, lastLoginAt: new Date() },
-        })
+    const existing = await prisma.userAuth.findUnique({ where: { openid }, select: { id: true } })
 
-    // 埋点（E13-01）：仅首次建档记注册；失败不影响登录
+    // 邀请人必须存在且启用；同 openid 自邀请无效。无效邀请码不影响正常注册。
+    const inviter = inviterId
+      ? await prisma.userAuth.findUnique({
+          where: { id: inviterId },
+          select: { id: true, status: true, openid: true },
+        })
+      : null
+    const validInviter = inviter && inviter.status === 'active' && inviter.openid !== openid ? inviter : null
+
+    // upsert 保证同一 openid 只对应一条 user_auth，避免并发首登撞唯一索引
+    const user = await prisma.userAuth.upsert({
+      where: { openid },
+      create: {
+        openid,
+        unionid,
+        nickname,
+        avatarUrl,
+        lastLoginAt: new Date(),
+        invitedById: validInviter?.id ?? null,
+      },
+      update: {
+        lastLoginAt: new Date(),
+        ...(unionid ? { unionid } : {}),
+        ...(nickname ? { nickname } : {}),
+        ...(avatarUrl ? { avatarUrl } : {}),
+      },
+    })
+
+    // 新用户注册赠送 100 积分；被邀请人的 100 分即注册默认积分，邀请人额外 +100
     if (!existing) {
+      await prisma.pointLog.create({
+        data: {
+          userId: user.id,
+          delta: 100,
+          balance: user.points,
+          reason: validInviter ? '注册赠送（好友邀请）' : '注册赠送',
+        },
+      })
+
+      if (validInviter) {
+        await prisma.$transaction(async (tx) => {
+          const updated = await tx.userAuth.update({
+            where: { id: validInviter.id },
+            data: { points: { increment: 100 } },
+            select: { points: true },
+          })
+          await tx.pointLog.create({
+            data: {
+              userId: validInviter.id,
+              delta: 100,
+              balance: updated.points,
+              reason: `邀请注册奖励（用户 ${user.id}）`,
+            },
+          })
+        })
+      }
+
       void recordEvent({
         event: 'user_register',
         userId: user.id,
-        props: { userId: user.id, channel: 'wechat' },
+        props: { userId: user.id, channel: validInviter ? 'wechat_invite' : 'wechat' },
       })
     }
 

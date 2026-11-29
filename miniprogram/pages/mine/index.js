@@ -30,6 +30,7 @@ Page({
     isArtist: getRole() === 'artist',
     profileCompleted: false,
     credit: null,
+    points: 0,
     stats: [],
     avatarUploading: false,
   },
@@ -42,6 +43,7 @@ Page({
     entryGuard()
       .then(() => this.loadProfile())
       .then(() => this.loadCredit())
+      .then(() => this.loadPoints())
   },
 
   /** 按登录角色裁剪菜单，化妆师额外拉取资料与统计 */
@@ -58,7 +60,12 @@ Page({
           icon: 'file-check',
           note: isArtist ? (profileCompleted ? '已完善' : '待完善') : '',
         }
-        this.setData({ isArtist, profileCompleted, menu: [profileEntry].concat(baseMenu) })
+        this.setData({
+          isArtist,
+          profileCompleted,
+          points: profileInfo.points || 0,
+          menu: [profileEntry].concat(baseMenu),
+        })
         return profileInfo
       })
       .then((profileInfo) => this.loadDisplayProfile(profileInfo))
@@ -150,6 +157,18 @@ Page({
       .catch(() => null)
   },
 
+  /** 积分余额：单独拉用户端接口，避免邀请奖励后 30s 资料缓存导致展示滞后 */
+  loadPoints() {
+    if (!getToken()) return Promise.resolve(null)
+    return request
+      .get('/api/points/me', null, { showError: false })
+      .then((data) => {
+        this.setData({ points: data.points })
+        return data
+      })
+      .catch(() => null)
+  },
+
   /** 点击头像更换：选图 → 压缩 → 上传 → 写回资料并刷新本地缓存 */
   onAvatarTap() {
     if (this.data.avatarUploading) return
@@ -194,6 +213,10 @@ Page({
     wx.navigateTo({ url: '/pages/order/records/index' })
   },
 
+  onPointsTap() {
+    wx.navigateTo({ url: '/pages/points/index' })
+  },
+
   onStatTap(event) {
     const { key } = event.currentTarget.dataset
     const stat = this.data.stats.filter((item) => item.key === key)[0]
@@ -222,6 +245,14 @@ Page({
     }
     if (key === 'role') {
       wx.navigateTo({ url: '/pages/auth/role/index' })
+      return
+    }
+    if (key === 'points') {
+      this.onPointsTap()
+      return
+    }
+    if (key === 'invite') {
+      wx.navigateTo({ url: '/pages/invite/index' })
       return
     }
     if (key === 'deliveries') {

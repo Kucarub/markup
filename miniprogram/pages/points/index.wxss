@@ -1,0 +1,153 @@
+/* 用户端积分详情：大余额卡 + 增减流水列表 */
+.points-page {
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.points-page__head {
+  padding: var(--space-md) var(--space-md) 0;
+}
+
+.points-page__sub {
+  margin-top: 8rpx;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.points-balance {
+  margin: var(--space-sm) var(--space-md) 0;
+  padding: 40rpx 28rpx;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #ffb648 0%, #ff8a3d 100%);
+  box-shadow: 0 14rpx 32rpx rgba(255, 138, 61, 0.26);
+  color: #ffffff;
+  text-align: center;
+}
+
+.points-balance__label {
+  font-size: 24rpx;
+  opacity: 0.9;
+}
+
+.points-balance__value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+
+.points-balance__value {
+  font-size: 80rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.points-balance__unit {
+  font-size: 24rpx;
+  opacity: 0.9;
+}
+
+.points-notice {
+  margin: var(--space-md);
+}
+
+.points-notice__btn {
+  margin-top: var(--space-sm);
+}
+
+.points-list__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 36rpx var(--space-md) 12rpx;
+}
+
+.points-list__title {
+  font-size: 30rpx;
+  font-weight: 650;
+}
+
+.points-list__count {
+  color: var(--color-text-secondary);
+  font-size: 22rpx;
+}
+
+.points-list {
+  padding: 0 var(--space-md) var(--space-md);
+}
+
+.point-log {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-top: var(--space-sm);
+  padding: 28rpx;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.point-log__sign {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  flex: 0 0 64rpx;
+  border-radius: 50%;
+  font-size: 38rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.point-log__sign--plus {
+  background: #fff2e8;
+  color: #f28a2e;
+}
+
+.point-log__sign--minus {
+  background: #fcecea;
+  color: var(--color-danger);
+}
+
+.point-log__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.point-log__reason {
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.point-log__time {
+  margin-top: 10rpx;
+  color: var(--color-text-secondary);
+  font-size: 22rpx;
+}
+
+.point-log__right {
+  flex: 0 0 auto;
+  text-align: right;
+}
+
+.point-log__delta {
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.point-log__delta--plus {
+  color: #f28a2e;
+}
+
+.point-log__delta--minus {
+  color: var(--color-danger);
+}
+
+.point-log__balance {
+  margin-top: 8rpx;
+  color: var(--color-text-secondary);
+  font-size: 20rpx;
+}

@@ -20,6 +20,8 @@ Page({
     /** 欢迎页默认选中化妆师 */
     role: 'artist',
     agreed: false,
+    /** 好友分享链接带入的邀请人 userId */
+    inviterId: 0,
     roles: [
       {
         key: 'artist',
@@ -38,7 +40,9 @@ Page({
     ],
   },
 
-  onLoad() {
+  onLoad(options) {
+    const inviterId = Number(options && options.inviterId) || 0
+    this.setData({ inviterId })
     // 已有登录态：按入驻状态直接分流，避免重复登录
     if (!getToken()) return
     fetchProfile()
@@ -78,7 +82,16 @@ Page({
     this.setData({ loading: true })
 
     wxLoginCode()
-      .then((code) => request.post('/api/auth/wx-login', { code }, { auth: false, showError: false }))
+      .then((code) =>
+        request.post(
+          '/api/auth/wx-login',
+          {
+            code,
+            ...(this.data.inviterId ? { inviterId: this.data.inviterId } : {}),
+          },
+          { auth: false, showError: false },
+        ),
+      )
       .then((session) => {
         setSession(session)
         clearProfileCache()

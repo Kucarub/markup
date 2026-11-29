@@ -1,0 +1,52 @@
+<view class="screen points-page">
+  <view class="points-page__head">
+    <text class="kicker">POINTS</text>
+    <view class="page-heading">积分详情</view>
+    <view class="points-page__sub">积分在化妆师与客户身份之间通用，注册、邀请和后台调整都会记录在这里</view>
+  </view>
+
+  <view class="points-balance">
+    <text class="points-balance__label">当前可用积分</text>
+    <view class="points-balance__value-row">
+      <text class="points-balance__value">{{points}}</text>
+      <text class="points-balance__unit">分</text>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="card points-notice">
+    <view class="card__title">{{error}}</view>
+    <view class="card__desc">请检查网络后重试</view>
+    <button class="btn btn--primary btn--block points-notice__btn" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <view wx:elif="{{loading}}" class="empty">加载中…</view>
+
+  <block wx:else>
+    <view class="points-list__head">
+      <text class="points-list__title">积分明细</text>
+      <text class="points-list__count">{{list.length >= limit ? '仅显示最近 ' + limit + ' 条' : '共 ' + list.length + ' 条'}}</text>
+    </view>
+
+    <view wx:if="{{list.length}}" class="points-list">
+      <view wx:for="{{list}}" wx:key="id" class="point-log">
+        <view class="point-log__sign point-log__sign--{{item.tone}}">{{item.signText}}</view>
+
+        <view class="point-log__copy">
+          <view class="point-log__reason">{{item.reason}}</view>
+          <view class="point-log__time">{{item.timeText}}</view>
+        </view>
+
+        <view class="point-log__right">
+          <view class="point-log__delta point-log__delta--{{item.tone}}">{{item.amountText}}</view>
+          <view class="point-log__balance">余额 {{item.balance}}</view>
+        </view>
+      </view>
+    </view>
+
+    <empty-state
+      wx:else
+      title="暂无积分明细"
+      description="注册、邀请好友或管理员调整后，这里会显示积分变动记录"
+    />
+  </block>
+</view>

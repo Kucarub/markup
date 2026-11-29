@@ -5,13 +5,14 @@ import { getPrisma } from '../../lib/prisma'
 import { ADMIN_ALL, ADMIN_MANAGE, requireAdminRole } from '../../middlewares/adminRole'
 import { requireAuth } from '../../middlewares/auth'
 import { asyncHandler } from '../../utils/asyncHandler'
-import { decryptAndMask } from '../../utils/crypto'
+import { decryptAndMask, maskIdCard } from '../../utils/crypto'
 import { AppError } from '../../utils/errors'
 import { pageResult, paginationSchema, toPageArgs } from '../../utils/pagination'
 
 /**
  * 后台用户管理（E12-04）。
- * 化妆师与客户在 user_auth 上统一呈现，按角色筛选；
+ * 一个微信账号对应一条 user_auth，不按角色拆分用户；
+ * artist / customer 只是同一用户的两份档案，可同时存在。
  * 封禁同时停用 user_auth 与对应 artist / customer 档案，
  * 业务接口（currentCustomer / resolveActor）会在下一次请求立即拒绝。
  */
@@ -20,7 +21,6 @@ export const adminUserRouter = Router()
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
 const listQuery = paginationSchema.extend({
-  role: z.enum(['artist', 'customer']).optional(),
   status: z.enum(['active', 'disabled']).optional(),
   keyword: z.string().trim().max(32).optional(),
 })
@@ -32,7 +32,6 @@ const statusBody = z.object({
 
 function buildWhere(query: z.infer<typeof listQuery>): Prisma.UserAuthWhereInput {
   return {
-    role: query.role ?? { in: ['artist', 'customer'] },
     ...(query.status ? { status: query.status } : {}),
     ...(query.keyword
       ? {
@@ -53,6 +52,10 @@ function restoreArtistStatus(artist: { auditAt: Date | null; rejectReason: strin
   return artist.rejectReason ? 'rejected' : 'approved'
 }
 
+function iso(value: Date | null): string | null {
+  return value ? value.toISOString() : null
+}
+
 /** 用户列表（E12-04）：化妆师 / 客户统一视图 */
 adminUserRouter.get(
   '/admin/users',
@@ -63,7 +66,7 @@ adminUserRouter.get(
     const where = buildWhere(query)
     const prisma = getPrisma()
 
-    const [list, total, allCount, artistCount, customerCount, disabledCount] = await Promise.all([
+    const [list, total, allCount, disabledCount] = await Promise.all([
       prisma.userAuth.findMany({
         where,
         include: {
@@ -75,11 +78,54 @@ adminUserRouter.get(
         ...toPageArgs(query),
       }),
       prisma.userAuth.count({ where }),
-      prisma.userAuth.count({ where: { role: { in: ['artist', 'customer'] } } }),
-      prisma.userAuth.count({ where: { role: 'artist' } }),
-      prisma.userAuth.count({ where: { role: 'customer' } }),
-      prisma.userAuth.count({ where: { role: { in: ['artist', 'customer'] }, status: 'disabled' } }),
+      prisma.userAuth.count(),
+      prisma.userAuth.count({ where: { status: 'disabled' } }),
     ])
+
+    const customerUserMap = new Map<number, number>()
+    const artistUserMap = new Map<number, number>()
+    for (const user of list) {
+      if (user.customer) customerUserMap.set(user.customer.id, user.id)
+      if (user.artist) artistUserMap.set(user.artist.id, user.id)
+    }
+    const customerIds = [...customerUserMap.keys()]
+    const artistIds = [...artistUserMap.keys()]
+
+    let publishedGroups: Array<{ customerId: number; _count: { _all: number } }> = []
+    if (customerIds.length) {
+      const grouped = await prisma.demand.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: customerIds } },
+        _count: { _all: true },
+      })
+      publishedGroups = grouped
+    }
+
+    let finishedOrders: Array<{ id: number; customerId: number; artistId: number }> = []
+    if (customerIds.length || artistIds.length) {
+      finishedOrders = await prisma.serviceOrder.findMany({
+        where: {
+          status: 'finished',
+          OR: [
+            ...(customerIds.length ? [{ customerId: { in: customerIds } }] : []),
+            ...(artistIds.length ? [{ artistId: { in: artistIds } }] : []),
+          ],
+        },
+        select: { id: true, customerId: true, artistId: true },
+      })
+    }
+
+    const publishedMap = new Map<number, number>(
+      publishedGroups.map((item) => [item.customerId, item._count._all] as const),
+    )
+    const completedMap = new Map<number, Set<number>>()
+    for (const order of finishedOrders) {
+      const uid = customerUserMap.get(order.customerId) ?? artistUserMap.get(order.artistId)
+      if (uid === undefined) continue
+      const ids = completedMap.get(uid) ?? new Set<number>()
+      ids.add(order.id)
+      completedMap.set(uid, ids)
+    }
 
     res.ok({
       ...pageResult(
@@ -94,11 +140,120 @@ adminUserRouter.get(
           credit: user.credit ? { score: user.credit.score, level: user.credit.level } : null,
           artist: user.artist,
           customer: user.customer,
+          publishedDemands: user.customer ? publishedMap.get(user.customer.id) ?? 0 : 0,
+          completedDemands: completedMap.get(user.id)?.size ?? 0,
         })),
         total,
         query,
       ),
-      counts: { all: allCount, artist: artistCount, customer: customerCount, disabled: disabledCount },
+      counts: { all: allCount, disabled: disabledCount },
+    })
+  }),
+)
+
+/** 用户详情：账号全字段 + 角色档案 + 信用与业务数据摘要（脱敏字段不返回密文） */
+adminUserRouter.get(
+  '/admin/users/:id',
+  requireAuth('admin'),
+  requireAdminRole(...ADMIN_ALL),
+  asyncHandler(async (req, res) => {
+    const { id } = paramsSchema.parse(req.params)
+    const prisma = getPrisma()
+    const user = await prisma.userAuth.findUnique({
+      where: { id },
+      include: { artist: true, customer: true, credit: true },
+    })
+    if (!user) throw AppError.notFound('用户不存在')
+
+    const [portfolioCount, demandCount, responseCount, serviceOrderCount, notificationCount, reportCount] =
+      await Promise.all([
+        user.artist
+          ? prisma.artistPortfolio.count({ where: { artistId: user.artist.id } })
+          : Promise.resolve(0),
+        user.customer
+          ? prisma.demand.count({ where: { customerId: user.customer.id } })
+          : Promise.resolve(0),
+        user.artist
+          ? prisma.demandResponse.count({ where: { artistId: user.artist.id } })
+          : Promise.resolve(0),
+        user.artist
+          ? prisma.serviceOrder.count({ where: { artistId: user.artist.id } })
+          : user.customer
+            ? prisma.serviceOrder.count({ where: { customerId: user.customer.id } })
+            : Promise.resolve(0),
+        prisma.notification.count({ where: { userId: id } }),
+        prisma.report.count({ where: { reporterId: id } }),
+      ])
+
+    const completedDemandCount =
+      user.artist || user.customer
+        ? await prisma.serviceOrder.count({
+            where: {
+              status: 'finished',
+              OR: [
+                ...(user.customer ? [{ customerId: user.customer.id }] : []),
+                ...(user.artist ? [{ artistId: user.artist.id }] : []),
+              ],
+            },
+          })
+        : 0
+
+    const artist = user.artist
+      ? (() => {
+          const { idCardCipher, styles, ...rest } = user.artist
+          return {
+            ...rest,
+            styles: Array.isArray(styles) ? (styles as string[]) : [],
+            idCardMasked: decryptAndMask(idCardCipher, maskIdCard),
+            hasIdCard: Boolean(idCardCipher),
+            auditAt: iso(user.artist.auditAt),
+            createdAt: user.artist.createdAt.toISOString(),
+            updatedAt: user.artist.updatedAt.toISOString(),
+          }
+        })()
+      : null
+
+    const customer = user.customer
+      ? {
+          ...user.customer,
+          createdAt: user.customer.createdAt.toISOString(),
+          updatedAt: user.customer.updatedAt.toISOString(),
+        }
+      : null
+
+    res.ok({
+      userId: user.id,
+      openid: user.openid,
+      unionid: user.unionid,
+      nickname: user.nickname,
+      avatarUrl: user.avatarUrl,
+      role: user.role,
+      status: user.status,
+      phoneMasked: user.phoneCipher ? decryptAndMask(user.phoneCipher) : null,
+      createdAt: user.createdAt.toISOString(),
+      updatedAt: user.updatedAt.toISOString(),
+      lastLoginAt: iso(user.lastLoginAt),
+      credit: user.credit
+        ? {
+            score: user.credit.score,
+            level: user.credit.level,
+            events: user.credit.events,
+            createdAt: iso(user.credit.createdAt),
+            updatedAt: iso(user.credit.updatedAt),
+          }
+        : null,
+      counts: {
+        portfolios: portfolioCount,
+        demands: demandCount,
+        publishedDemands: demandCount,
+        completedDemands: completedDemandCount,
+        responses: responseCount,
+        serviceOrders: serviceOrderCount,
+        notifications: notificationCount,
+        reports: reportCount,
+      },
+      artist,
+      customer,
     })
   }),
 )
@@ -144,9 +299,6 @@ adminUserRouter.post(
       },
     })
     if (!user) throw AppError.notFound('用户不存在')
-    if (!user.role || !['artist', 'customer'].includes(user.role)) {
-      throw AppError.badRequest('该账号尚未选择身份，无法封禁')
-    }
     if (input.status === 'disabled' && (input.reason?.length ?? 0) < 2) {
       throw AppError.badRequest('封禁需填写原因')
     }

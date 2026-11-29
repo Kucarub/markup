@@ -48,8 +48,19 @@ customerRouter.put(
   requireAuth('customer'),
   asyncHandler(async (req, res) => {
     const input = updateSchema.parse(req.body)
+    const prisma = getPrisma()
     const customer = await currentCustomer(req.auth!.uid)
-    const updated = await getPrisma().customer.update({ where: { id: customer.id }, data: input })
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.customer.update({ where: { id: customer.id }, data: input })
+      // 昵称统一以 user_auth 为准，后台用户管理 / 我的页面都读这张表
+      if (input.nickname !== undefined) {
+        await tx.userAuth.update({
+          where: { id: req.auth!.uid },
+          data: { nickname: input.nickname },
+        })
+      }
+      return saved
+    })
     res.ok(toProfile(updated))
   }),
 )

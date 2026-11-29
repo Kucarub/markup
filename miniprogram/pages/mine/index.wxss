@@ -108,6 +108,67 @@
   padding: 0 28rpx 40rpx;
 }
 
+/* 积分卡片：与信用分卡片并排层级，但用暖色突出当前可用积分 */
+.points-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 24rpx;
+  padding: 30rpx 28rpx;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #ffb648 0%, #ff8a3d 100%);
+  box-shadow: 0 12rpx 28rpx rgba(255, 138, 61, 0.26);
+  color: #ffffff;
+}
+
+.points-card--hover {
+  opacity: 0.92;
+}
+
+.points-card__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.points-card__label {
+  font-size: 22rpx;
+  opacity: 0.9;
+}
+
+.points-card__value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-top: 6rpx;
+}
+
+.points-card__value {
+  font-size: 64rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.points-card__unit {
+  font-size: 22rpx;
+  opacity: 0.9;
+}
+
+.points-card__desc {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  opacity: 0.86;
+}
+
+.points-card__action {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  flex: 0 0 auto;
+  font-size: 22rpx;
+}
+
 /* 信用分卡片（E10-07） */
 .credit-card {
   display: flex;

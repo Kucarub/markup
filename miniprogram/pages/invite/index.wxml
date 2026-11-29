@@ -1,0 +1,22 @@
+<view class="invite-page">
+  <view class="hero">
+    <view class="hero__title">邀请有礼</view>
+    <view class="hero__desc">邀请好友注册，双方各得 100 积分</view>
+  </view>
+
+  <view class="card">
+    <view class="card__label">我的邀请码</view>
+    <view class="card__code">{{inviteCode}}</view>
+    <view class="card__tip">好友通过分享链接注册时自动带入，无需手动输入</view>
+
+    <button class="btn btn--primary card__btn" open-type="share">邀请微信好友</button>
+    <button class="btn btn--secondary card__btn" bindtap="copyCode">复制邀请码</button>
+  </view>
+
+  <view class="rules">
+    <view class="rules__title">活动规则</view>
+    <view class="rules__item">1. 通过你的邀请链接注册的新用户，双方各得 100 积分。</view>
+    <view class="rules__item">2. 同一微信号只奖励一次，老用户登录不会重复发放。</view>
+    <view class="rules__item">3. 积分在化妆师与客户角色之间通用。</view>
+  </view>
+</view>

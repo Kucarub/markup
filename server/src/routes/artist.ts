@@ -180,6 +180,8 @@ artistRouter.post(
 
       if (input.nickname !== undefined) {
         await tx.userAuth.update({ where: { id: userId }, data: { nickname: input.nickname } })
+        // 同一微信账号可能同时有客户档案，昵称统一以账号表为准
+        await tx.customer.updateMany({ where: { userId }, data: { nickname: input.nickname } })
       }
 
       await tx.artistPortfolio.deleteMany({ where: { artistId: saved.id } })
@@ -322,6 +324,11 @@ artistRouter.put(
           auditAt: new Date(),
         },
       })
+
+      if (input.nickname !== undefined) {
+        await tx.userAuth.update({ where: { id: userId }, data: { nickname: input.nickname } })
+        await tx.customer.updateMany({ where: { userId }, data: { nickname: input.nickname } })
+      }
 
       if (works) {
         await tx.artistPortfolio.deleteMany({ where: { artistId: artist.id } })

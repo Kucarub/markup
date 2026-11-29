@@ -43,6 +43,12 @@ const router = createRouter({
           meta: { title: '用户管理', roles: ALL_ROLES },
         },
         {
+          path: 'points',
+          name: 'points',
+          component: () => import('@/views/points/PointsView.vue'),
+          meta: { title: '积分管理', roles: ALL_ROLES },
+        },
+        {
           path: 'demands',
           name: 'demands',
           component: () => import('@/views/demands/DemandsView.vue'),
@@ -65,6 +71,12 @@ const router = createRouter({
           name: 'reports',
           component: () => import('@/views/reports/ReportsView.vue'),
           meta: { title: '举报处理', roles: ALL_ROLES },
+        },
+        {
+          path: 'feedbacks',
+          name: 'feedbacks',
+          component: () => import('@/views/feedback/FeedbackView.vue'),
+          meta: { title: '意见反馈', roles: ALL_ROLES },
         },
         {
           path: 'logs',

@@ -33,6 +33,21 @@
   </view>
 
   <view class="mine-content">
+    <view class="points-card" hover-class="points-card--hover" hover-stay-time="80" bindtap="onPointsTap">
+      <view class="points-card__main">
+        <text class="points-card__label">我的积分</text>
+        <view class="points-card__value-row">
+          <text class="points-card__value">{{points}}</text>
+          <text class="points-card__unit">积分</text>
+        </view>
+        <text class="points-card__desc">注册即送 100 · 邀请好友双方各得 100</text>
+      </view>
+      <view class="points-card__action">
+        <text>明细</text>
+        <image class="icon icon--xs" src="/assets/icons/chevron-right-light.svg" mode="aspectFit" />
+      </view>
+    </view>
+
     <view wx:if="{{credit}}" class="credit-card" bindtap="onCreditTap">
       <view class="credit-card__score">
         <text class="credit-card__value">{{credit.score}}</text>

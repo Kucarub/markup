@@ -70,7 +70,7 @@ export interface AuditArtistDetail extends Omit<AuditArtistItem, 'worksCount' | 
 export interface AdminUserItem {
   userId: number
   nickname: string | null
-  role: 'artist' | 'customer'
+  role: 'artist' | 'customer' | null
   status: 'active' | 'disabled'
   phoneMasked: string | null
   createdAt: string
@@ -78,6 +78,95 @@ export interface AdminUserItem {
   credit: { score: number; level: string } | null
   artist: { id: number; name: string; city: string; status: string; auditAt: string | null } | null
   customer: { id: number; nickname: string | null; city: string | null; status: string } | null
+  publishedDemands: number
+  completedDemands: number
+}
+
+export interface AdminUserDetail {
+  userId: number
+  openid: string
+  unionid: string | null
+  nickname: string | null
+  avatarUrl: string | null
+  role: string | null
+  status: string
+  phoneMasked: string | null
+  createdAt: string
+  updatedAt: string
+  lastLoginAt: string | null
+  credit: {
+    score: number
+    level: string
+    events: unknown
+    createdAt: string | null
+    updatedAt: string | null
+  } | null
+  counts: {
+    portfolios: number
+    demands: number
+    publishedDemands: number
+    completedDemands: number
+    responses: number
+    serviceOrders: number
+    notifications: number
+    reports: number
+  }
+  artist: {
+    id: number
+    userId: number
+    name: string
+    city: string
+    district: string | null
+    years: number
+    styles: string[]
+    intro: string | null
+    status: string
+    profileCompleted: boolean
+    rejectReason: string | null
+    lat: number | null
+    lng: number | null
+    auditAt: string | null
+    idCardMasked: string
+    hasIdCard: boolean
+    createdAt: string
+    updatedAt: string
+  } | null
+  customer: {
+    id: number
+    userId: number
+    nickname: string | null
+    city: string | null
+    district: string | null
+    status: string
+    createdAt: string
+    updatedAt: string
+  } | null
+}
+
+export interface AdminPointItem {
+  userId: number
+  nickname: string | null
+  openid: string
+  role: string | null
+  status: string
+  points: number
+  artistName: string | null
+  customerNickname: string | null
+  createdAt: string
+  lastLoginAt: string | null
+}
+
+export interface PointLogItem {
+  id: number
+  delta: number
+  balance: number
+  reason: string
+  operator: string
+  createdAt: string
+}
+
+export interface AdminPointDetail extends AdminPointItem {
+  logs: PointLogItem[]
 }
 
 export interface AdminDemandItem {
@@ -240,6 +329,26 @@ export function setUserStatus(id: number, payload: { status: 'active' | 'disable
   return http.post(`/api/admin/users/${id}/status`, payload)
 }
 
+/** 用户详情（E12-04 扩展） */
+export function fetchUserDetail(id: number) {
+  return http.get<AdminUserDetail>(`/api/admin/users/${id}`)
+}
+
+/** 通用积分用户列表 */
+export function fetchPoints(params: Query) {
+  return http.get<PageResult<AdminPointItem>>('/api/admin/points', params)
+}
+
+/** 用户积分详情与流水 */
+export function fetchPointDetail(userId: number) {
+  return http.get<AdminPointDetail>(`/api/admin/points/${userId}`)
+}
+
+/** 调整用户积分（delta 正增负减） */
+export function adjustPoints(userId: number, payload: { delta: number; reason: string }) {
+  return http.post(`/api/admin/points/${userId}/adjust`, payload)
+}
+
 /** 需求列表 / 详情（E12-05） */
 export function fetchDemands(params: Query) {
   return http.get<PageResult<AdminDemandItem>>('/api/admin/demands', params)
@@ -329,6 +438,42 @@ export function handleReport(
   )
 }
 
+/** 意见反馈 */
+export interface AdminFeedbackItem {
+  id: number
+  type: string
+  typeLabel: string
+  content: string
+  status: 'pending' | 'handled' | 'ignored'
+  handleResult: string | null
+  imageCount: number
+  user: { id: number; nickname: string; role: string | null; openid: string }
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AdminFeedbackDetail extends AdminFeedbackItem {
+  images: { fileId: number; sort: number; url: string | null }[]
+}
+
+export function fetchFeedbacks(params: Query) {
+  return http.get<PageResult<AdminFeedbackItem>>('/api/admin/feedbacks', params)
+}
+
+export function fetchFeedbackDetail(id: number) {
+  return http.get<AdminFeedbackDetail>(`/api/admin/feedbacks/${id}`)
+}
+
+export function handleFeedback(
+  id: number,
+  payload: { action: 'handled' | 'ignored'; note?: string },
+) {
+  return http.post<{ id: number; status: 'handled' | 'ignored'; handleResult: string }>(
+    `/api/admin/feedbacks/${id}/handle`,
+    payload,
+  )
+}
+
 /** 审核日志（E12-09） */
 export function fetchAuditLogs(params: Query) {
   return http.get<PageResult<AuditLogItem>>('/api/admin/audit-logs', params)
@@ -382,7 +527,20 @@ export const STATUS_OPTIONS = {
     { value: 'handled', label: '已处理' },
     { value: 'rejected', label: '未成立' },
   ],
+  feedback: [
+    { value: 'pending', label: '待处理' },
+    { value: 'handled', label: '已处理' },
+    { value: 'ignored', label: '已忽略' },
+  ],
 } as const
+
+export const FEEDBACK_TYPE_OPTIONS = [
+  { value: 'bug', label: '功能异常' },
+  { value: 'account', label: '账号问题' },
+  { value: 'order', label: '订单/预约' },
+  { value: 'content', label: '化妆师/作品' },
+  { value: 'other', label: '其他建议' },
+] as const
 
 export const SERVICE_TYPES = [
   { value: 'bridal', label: '新娘跟妆' },

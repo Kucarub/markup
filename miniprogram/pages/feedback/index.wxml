@@ -82,4 +82,15 @@
       提交反馈
     </button>
   </view>
+
+  <view class="card mail-card">
+    <view class="mail-card__title">也可以邮件告诉我们</view>
+    <view class="mail-card__desc">
+      如果问题比较复杂，或需要附上截图、录屏，欢迎发邮件联系我们。请尽量写明发生时间、账号昵称和操作步骤，我们会尽快回复。
+    </view>
+    <view class="mail-card__row">
+      <text class="mail-card__email">{{supportEmail}}</text>
+      <view class="mail-card__copy" hover-class="mail-card__copy--hover" bindtap="copyEmail">复制邮箱</view>
+    </view>
+  </view>
 </view>

@@ -25,6 +25,10 @@ model UserAuth {
   nickname    String?   @db.VarChar(64)
   avatarUrl   String?   @map("avatar_url") @db.VarChar(512)
   lastLoginAt DateTime? @map("last_login_at")
+  /// 通用积分（artist / customer 共用），注册赠送 100
+  points      Int       @default(100)
+  /// 邀请人（新用户注册时写入，双方各得 100 积分）
+  invitedById Int?      @map("invited_by_id")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
@@ -37,6 +41,9 @@ model UserAuth {
   reviewsFrom   Review[]      @relation("ReviewFrom")
   reviewsTo     Review[]      @relation("ReviewTo")
   credit        CreditScore?
+  pointLogs     PointLog[]
+  invitedBy     UserAuth?    @relation("UserInvites", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  invitees      UserAuth[]   @relation("UserInvites")
 
   @@map("user_auth")
 }
@@ -310,6 +317,23 @@ model CreditScore {
   @@map("credit_score")
 }
 
+/// 通用积分流水（artist / customer 共用，积分值存 user_auth.points）
+model PointLog {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  delta      Int
+  balance    Int
+  reason     String   @db.VarChar(128)
+  operatorId Int?     @map("operator_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user     UserAuth  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  operator AdminUser? @relation(fields: [operatorId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("point_log")
+}
+
 /// 审核操作流水
 model AuditLog {
   id         Int      @id @default(autoincrement())
@@ -344,6 +368,7 @@ model AdminUser {
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   auditLogs AuditLog[]
+  pointLogs PointLog[]
 
   @@map("admin_user")
 }

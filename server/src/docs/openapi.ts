@@ -26,7 +26,7 @@ export const openApiDocument = {
       '分页响应统一为 `{ total, list, page, size }`。',
     ].join('\n\n'),
   },
-  servers: [{ url: 'http://127.0.0.1:3000', description: '本地开发' }],
+  servers: [{ url: 'http://127.0.0.1:3100', description: '本地开发' }],
   tags: [
     { name: '基础' },
     { name: '登录态' },

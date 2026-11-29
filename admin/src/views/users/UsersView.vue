@@ -1,30 +1,29 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onMounted, reactive, ref } from 'vue'
-import { fetchUsers, setUserStatus, type AdminUserItem } from '@/api/admin'
+import { onMounted, reactive, ref } from 'vue'
+import {
+  fetchUserDetail,
+  fetchUsers,
+  setUserStatus,
+  type AdminUserDetail,
+  type AdminUserItem,
+} from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 
 const loading = ref(false)
 const list = ref<AdminUserItem[]>([])
-const counts = ref<Record<string, number>>({})
 const total = ref(0)
+const detailVisible = ref(false)
+const detailLoading = ref(false)
+const detail = ref<AdminUserDetail | null>(null)
 const query = reactive({
   page: 1,
   size: 20,
-  role: '' as '' | 'artist' | 'customer',
   status: '' as '' | 'active' | 'disabled',
   keyword: '',
 })
-
-const roleTabs = computed(() => [
-  { value: '', label: '全部', count: counts.value.all ?? 0 },
-  { value: 'artist', label: '化妆师', count: counts.value.artist ?? 0 },
-  { value: 'customer', label: '客户', count: counts.value.customer ?? 0 },
-])
-
-const roleLabel: Record<string, string> = { artist: '化妆师', customer: '客户' }
 
 async function load() {
   loading.value = true
@@ -32,22 +31,14 @@ async function load() {
     const data = await fetchUsers({
       page: query.page,
       size: query.size,
-      ...(query.role ? { role: query.role } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.keyword ? { keyword: query.keyword } : {}),
     })
     list.value = data.list
     total.value = data.total
-    counts.value = data.counts || {}
   } finally {
     loading.value = false
   }
-}
-
-function handleRole(value: string) {
-  query.role = value as typeof query.role
-  query.page = 1
-  load()
 }
 
 function search() {
@@ -56,15 +47,41 @@ function search() {
 }
 
 function reset() {
-  query.role = ''
   query.status = ''
   query.keyword = ''
   query.page = 1
   load()
 }
 
-function displayName(row: AdminUserItem) {
-  return row.artist?.name || row.customer?.nickname || row.nickname || `用户 ${row.userId}`
+function display(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.length ? value.join('、') : '—'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  return String(value)
+}
+
+function formatTime(value: string | null | undefined): string {
+  return value ? new Date(value).toLocaleString() : '—'
+}
+
+function formatEvents(value: unknown): string {
+  if (!Array.isArray(value) || !value.length) return '—'
+  return value
+    .map((item) => (typeof item === 'object' ? JSON.stringify(item) : String(item)))
+    .join('；')
+}
+
+async function openDetail(row: AdminUserItem) {
+  detailVisible.value = true
+  detailLoading.value = true
+  detail.value = null
+  try {
+    detail.value = await fetchUserDetail(row.userId)
+  } catch {
+    ElMessage.error('加载用户详情失败')
+  } finally {
+    detailLoading.value = false
+  }
 }
 
 async function toggleStatus(row: AdminUserItem) {
@@ -103,11 +120,7 @@ onMounted(load)
 <template>
   <div class="page-card">
     <div class="toolbar">
-      <el-radio-group :model-value="query.role" @update:model-value="handleRole">
-        <el-radio-button v-for="tab in roleTabs" :key="tab.value" :value="tab.value">
-          {{ tab.label }}（{{ tab.count }}）
-        </el-radio-button>
-      </el-radio-group>
+      <div class="toolbar__hint">全部用户（{{ total }}）</div>
 
       <div class="toolbar__right">
         <el-select v-model="query.status" placeholder="账号状态" clearable style="width: 130px" @change="search">
@@ -128,15 +141,26 @@ onMounted(load)
 
     <el-table v-loading="loading" :data="list" row-key="userId" style="width: 100%">
       <el-table-column prop="userId" label="用户 ID" width="90" />
-      <el-table-column label="昵称 / 姓名" min-width="140">
-        <template #default="{ row }">{{ displayName(row) }}</template>
+      <el-table-column label="昵称" min-width="130">
+        <template #default="{ row }">{{ row.nickname || row.customer?.nickname || '—' }}</template>
       </el-table-column>
-      <el-table-column label="角色" width="90">
+      <el-table-column label="姓名" min-width="120">
+        <template #default="{ row }">{{ row.artist?.name || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="身份" min-width="130">
         <template #default="{ row }">
-          <el-tag effect="light" :type="row.role === 'artist' ? 'primary' : 'info'">
-            {{ roleLabel[row.role] || row.role }}
-          </el-tag>
+          <span v-if="row.artist || row.customer" class="identity-tags">
+            <el-tag v-if="row.artist" effect="light" type="primary" size="small">化妆师</el-tag>
+            <el-tag v-if="row.customer" effect="light" type="info" size="small">客户</el-tag>
+          </span>
+          <span v-else>—</span>
         </template>
+      </el-table-column>
+      <el-table-column label="发布需求" width="100">
+        <template #default="{ row }">{{ row.publishedDemands }}</template>
+      </el-table-column>
+      <el-table-column label="完成需求" width="100">
+        <template #default="{ row }">{{ row.completedDemands }}</template>
       </el-table-column>
       <el-table-column label="城市" width="100">
         <template #default="{ row }">{{ row.artist?.city || row.customer?.city || '—' }}</template>
@@ -160,9 +184,11 @@ onMounted(load)
       <el-table-column label="注册时间" width="170">
         <template #default="{ row }">{{ new Date(row.createdAt).toLocaleString() }}</template>
       </el-table-column>
-      <el-table-column v-if="auth.canManage" label="操作" width="100" fixed="right">
+      <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           <el-button
+            v-if="auth.canManage"
             link
             :type="row.status === 'active' ? 'danger' : 'success'"
             @click="toggleStatus(row)"
@@ -185,6 +211,88 @@ onMounted(load)
       />
     </div>
   </div>
+
+  <el-drawer v-model="detailVisible" title="用户详情" size="620px" destroy-on-close>
+    <div v-if="detailLoading" class="detail-loading">加载中...</div>
+    <template v-else-if="detail">
+      <div class="drawer__section">
+        <div class="drawer__title">账号信息</div>
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="用户 ID">{{ detail.userId }}</el-descriptions-item>
+          <el-descriptions-item label="身份">
+            {{ [detail.artist ? '化妆师' : '', detail.customer ? '客户' : ''].filter(Boolean).join(' / ') || '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="昵称">{{ display(detail.nickname) }}</el-descriptions-item>
+          <el-descriptions-item label="账号状态">{{ detail.status === 'active' ? '正常' : '已禁用' }}</el-descriptions-item>
+          <el-descriptions-item label="手机号">{{ display(detail.phoneMasked) }}</el-descriptions-item>
+          <el-descriptions-item label="最近登录">{{ formatTime(detail.lastLoginAt) }}</el-descriptions-item>
+          <el-descriptions-item label="OpenID" :span="2" class="detail-value">{{ display(detail.openid) }}</el-descriptions-item>
+          <el-descriptions-item label="UnionID" :span="2" class="detail-value">{{ display(detail.unionid) }}</el-descriptions-item>
+          <el-descriptions-item label="头像地址" :span="2" class="detail-value">{{ display(detail.avatarUrl) }}</el-descriptions-item>
+          <el-descriptions-item label="注册时间">{{ formatTime(detail.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ formatTime(detail.updatedAt) }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+
+      <div class="drawer__section">
+        <div class="drawer__title">信用与业务数据</div>
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="信用分">
+            {{ detail.credit ? `${detail.credit.score}（${detail.credit.level}）` : '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="作品数">{{ detail.counts.portfolios }}</el-descriptions-item>
+          <el-descriptions-item label="发布需求">{{ detail.counts.publishedDemands }}</el-descriptions-item>
+          <el-descriptions-item label="完成需求">{{ detail.counts.completedDemands }}</el-descriptions-item>
+          <el-descriptions-item label="响应数">{{ detail.counts.responses }}</el-descriptions-item>
+          <el-descriptions-item label="服务记录">{{ detail.counts.serviceOrders }}</el-descriptions-item>
+          <el-descriptions-item label="通知数">{{ detail.counts.notifications }}</el-descriptions-item>
+          <el-descriptions-item label="举报数">{{ detail.counts.reports }}</el-descriptions-item>
+          <el-descriptions-item label="信用变动" :span="2">
+            {{ formatEvents(detail.credit?.events) }}
+          </el-descriptions-item>
+        </el-descriptions>
+      </div>
+
+      <div v-if="detail.artist" class="drawer__section">
+        <div class="drawer__title">化妆师资料</div>
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="档案 ID">{{ detail.artist.id }}</el-descriptions-item>
+          <el-descriptions-item label="姓名">{{ display(detail.artist.name) }}</el-descriptions-item>
+          <el-descriptions-item label="城市 / 区域">
+            {{ display([detail.artist.city, detail.artist.district].filter(Boolean).join(' · ')) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="从业年限">{{ detail.artist.years }} 年</el-descriptions-item>
+          <el-descriptions-item label="审核状态">{{ display(detail.artist.status) }}</el-descriptions-item>
+          <el-descriptions-item label="资料完善">{{ display(detail.artist.profileCompleted) }}</el-descriptions-item>
+          <el-descriptions-item label="擅长风格" :span="2">{{ display(detail.artist.styles) }}</el-descriptions-item>
+          <el-descriptions-item label="个人简介" :span="2">{{ display(detail.artist.intro) }}</el-descriptions-item>
+          <el-descriptions-item label="驳回原因" :span="2">{{ display(detail.artist.rejectReason) }}</el-descriptions-item>
+          <el-descriptions-item label="身份证">{{ display(detail.artist.idCardMasked) }}</el-descriptions-item>
+          <el-descriptions-item label="位置坐标">
+            {{ detail.artist.lat === null && detail.artist.lng === null ? '—' : `${detail.artist.lat}, ${detail.artist.lng}` }}
+          </el-descriptions-item>
+          <el-descriptions-item label="审核时间">{{ formatTime(detail.artist.auditAt) }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatTime(detail.artist.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间" :span="2">{{ formatTime(detail.artist.updatedAt) }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+
+      <div v-if="detail.customer" class="drawer__section">
+        <div class="drawer__title">客户资料</div>
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="档案 ID">{{ detail.customer.id }}</el-descriptions-item>
+          <el-descriptions-item label="昵称">{{ display(detail.customer.nickname) }}</el-descriptions-item>
+          <el-descriptions-item label="城市 / 区域">
+            {{ display([detail.customer.city, detail.customer.district].filter(Boolean).join(' · ')) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="档案状态">{{ display(detail.customer.status) }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatTime(detail.customer.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ formatTime(detail.customer.updatedAt) }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+    </template>
+    <div v-else class="detail-loading">暂无数据</div>
+  </el-drawer>
 </template>
 
 <style scoped lang="scss">
@@ -201,11 +309,38 @@ onMounted(load)
     align-items: center;
     gap: var(--space-sm);
   }
+
+  &__hint {
+    font-weight: 500;
+  }
+}
+
+.identity-tags :deep(.el-tag + .el-tag) {
+  margin-left: 4px;
 }
 
 .pager {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-md);
+}
+
+.drawer__section + .drawer__section {
+  margin-top: 20px;
+}
+
+.drawer__title {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.detail-loading {
+  padding: 40px 0;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}
+
+.detail-value {
+  word-break: break-all;
 }
 </style>

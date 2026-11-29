@@ -13,6 +13,7 @@ const TYPES = [
 
 const MAX_CONTENT = 500
 const MAX_IMAGES = 5
+const SUPPORT_EMAIL = 'kucarub@gmail.com'
 
 function toast(title) {
   wx.showToast({ title, icon: 'none' })
@@ -26,11 +27,24 @@ Page({
     images: [],
     maxContent: MAX_CONTENT,
     maxImages: MAX_IMAGES,
+    supportEmail: SUPPORT_EMAIL,
     submitting: false,
   },
 
   onLoad() {
     if (!getToken()) toast('请先登录后再提交反馈')
+  },
+
+  copyEmail() {
+    wx.setClipboardData({
+      data: SUPPORT_EMAIL,
+      success() {
+        wx.showToast({ title: '邮箱已复制', icon: 'success' })
+      },
+      fail() {
+        toast('复制失败，请手动复制邮箱')
+      },
+    })
   },
 
   onPickType(event) {

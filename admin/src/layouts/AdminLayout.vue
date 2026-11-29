@@ -13,10 +13,12 @@ const menus = [
   { path: '/dashboard', label: '数据看板', roles: allRoles },
   { path: '/audit/artists', label: '化妆师审核', roles: allRoles },
   { path: '/users', label: '用户管理', roles: allRoles },
+  { path: '/points', label: '积分管理', roles: allRoles },
   { path: '/demands', label: '需求管理', roles: allRoles },
   { path: '/orders', label: '服务记录', roles: allRoles },
   { path: '/portfolios', label: '作品管理', roles: allRoles },
   { path: '/reports', label: '举报处理', roles: allRoles },
+  { path: '/feedbacks', label: '意见反馈', roles: allRoles },
   { path: '/logs', label: '审核日志', roles: allRoles },
 ]
 

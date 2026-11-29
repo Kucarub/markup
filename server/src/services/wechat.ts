@@ -72,11 +72,15 @@ async function wxPost<T>(
   return (await res.json()) as T & WechatErrorBody
 }
 
-/** wx.login code -> openid；dev 模式下以 dev- 前缀 code 直接作为 openid，便于复用种子账号 */
+/**
+ * wx.login code -> openid。
+ * dev 模式下必须返回稳定 openid：wx.login 的 code 每次都变，不能拿它生成 openid，
+ * 否则同一微信号每次登录都会变成新用户。需要多个测试身份时用 dev-xxx 作为 code。
+ */
 export async function code2session(code: string): Promise<Code2SessionResult> {
   if (!hasWxConfig()) {
     warnDevFallback('登录')
-    return { openid: code.startsWith('dev-') ? code : `dev-openid-${code}` }
+    return { openid: code.startsWith('dev-') ? code : 'dev-openid-local' }
   }
 
   const params = new URLSearchParams({

@@ -42,7 +42,7 @@ npm run dev
 验证：
 
 ```bash
-curl http://localhost:3000/api/ping
+curl http://localhost:3100/api/ping
 # {"code":0,"message":"ok","data":{"service":"wechat-markup-api", ...}}
 ```
 
@@ -53,7 +53,7 @@ cd admin
 npm run dev            # http://localhost:5173
 ```
 
-开发环境通过 Vite 代理把 `/api`、`/admin` 转发到 `http://localhost:3000`，无需配置跨域。
+开发环境通过 Vite 代理把 `/api`、`/admin` 转发到 `http://localhost:3100`，无需配置跨域。
 
 ### 4. 小程序
 

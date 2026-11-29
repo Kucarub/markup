@@ -14,6 +14,15 @@ const server = app.listen(env.PORT, '0.0.0.0', () => {
   console.info(`[server] listening on http://127.0.0.1:${env.PORT} (${env.NODE_ENV})`)
 })
 
+server.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code === 'EACCES' || error.code === 'EADDRINUSE') {
+    console.error(`[server] 无法监听端口 ${env.PORT}（${error.code}）：端口可能被占用或被系统保留，请在 .env 中修改 PORT 后重试`)
+  } else {
+    console.error('[server] 启动监听失败', error)
+  }
+  process.exit(1)
+})
+
 /** 依赖预热失败不阻塞启动，便于本地只跑 API 骨架 */
 async function warmup() {
   try {

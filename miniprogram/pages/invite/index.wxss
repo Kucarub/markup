@@ -1,0 +1,76 @@
+.invite-page {
+  min-height: 100vh;
+  padding: 40rpx 32rpx 64rpx;
+  background: var(--color-bg, #f6f8fb);
+  box-sizing: border-box;
+}
+
+.hero {
+  padding: 48rpx 32rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(135deg, #2b6cff 0%, #6aa8ff 100%);
+  color: #fff;
+}
+
+.hero__title {
+  font-size: 48rpx;
+  font-weight: 700;
+}
+
+.hero__desc {
+  margin-top: 16rpx;
+  font-size: 28rpx;
+  opacity: 0.92;
+}
+
+.card {
+  margin-top: 32rpx;
+  padding: 40rpx 32rpx;
+  border-radius: 24rpx;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 12rpx 32rpx rgba(31, 45, 61, 0.06);
+}
+
+.card__label {
+  color: var(--color-text-secondary, #7a869a);
+  font-size: 26rpx;
+}
+
+.card__code {
+  margin: 20rpx 0;
+  color: #1f2d3d;
+  font-size: 56rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+}
+
+.card__tip {
+  color: var(--color-text-secondary, #7a869a);
+  font-size: 24rpx;
+}
+
+.card__btn {
+  width: 100%;
+  margin-top: 28rpx;
+}
+
+.rules {
+  margin-top: 32rpx;
+  padding: 32rpx;
+  border-radius: 24rpx;
+  background: #fff;
+}
+
+.rules__title {
+  margin-bottom: 16rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.rules__item {
+  margin-top: 12rpx;
+  color: var(--color-text-secondary, #7a869a);
+  font-size: 26rpx;
+  line-height: 1.6;
+}
