@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev:admin": "vite",
-    "build:admin": "vite build",
+    "build": "vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit"
   },
