@@ -269,6 +269,21 @@
   padding-bottom: 133.33%;
 }
 
+/* 代表作角标：与作品集管理页保持一致 */
+.work-item__featured {
+  position: absolute;
+  top: 12rpx;
+  left: 12rpx;
+  height: 40rpx;
+  padding: 0 14rpx;
+  border-radius: 999rpx;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: 18rpx;
+  font-weight: 600;
+  line-height: 40rpx;
+}
+
 .work-item__img {
   display: block;
   width: 100%;

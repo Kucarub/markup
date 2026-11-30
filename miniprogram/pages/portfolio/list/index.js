@@ -7,6 +7,65 @@ const { STYLE_OPTIONS, styleLabels } = require('../../../utils/dict')
 const PAGE_SIZE = 100
 const STYLE_FILTERS = [{ code: '', label: '全部' }].concat(STYLE_OPTIONS)
 
+/** 从大模型返回中稳健提取宣传册文案（兼容 JSON 前后带说明文字 / 代码块） */
+function extractBrochure(content) {
+  const text = String(content || '').trim()
+  if (!text) return { title: '', intro: '', tags: [] }
+
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start > -1 && end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1))
+      const tags = Array.isArray(parsed.tags || parsed.styles)
+        ? (parsed.tags || parsed.styles)
+            .filter((item) => typeof item === 'string' && item.trim())
+            .map((item) => item.trim())
+            .slice(0, 4)
+        : []
+      const result = {
+        title: String(parsed.title || '').trim(),
+        intro: String(parsed.intro || parsed.summary || parsed.description || '').trim(),
+        tags,
+      }
+      if (result.title || result.intro || result.tags.length) return result
+    } catch (error) {
+      // 模型偶尔会输出非严格 JSON，降级为纯文本简介
+    }
+  }
+  return { title: '', intro: text, tags: [] }
+}
+
+function buildBrochurePrompt(profile, works) {
+  const name = profile.nickname || profile.name || '化妆师'
+  const city = [profile.city, profile.district].filter(Boolean).join('')
+  const years = profile.years ? `${profile.years} 年从业经验` : '从业年限未提供'
+  const styles = styleLabels(profile.styles || []).join('、') || '未提供'
+  const intro = profile.intro ? `个人简介：${String(profile.intro).slice(0, 300)}` : ''
+  const workLines = (works || [])
+    .slice(0, 9)
+    .map((item, index) => {
+      const style = (item.labels || []).join('、') || '未标注风格'
+      return `${index + 1}. ${item.title || '未命名作品'}（${style}）`
+    })
+    .join('\n')
+
+  return [
+    '请基于以下真实资料，为这位化妆师生成一份宣传册文案。',
+    '不要编造未提供的信息，不要使用“顶级 / 第一 / 最专业”等夸张表述，语气专业克制。',
+    '只输出 JSON，格式：{"title":"宣传标题","intro":"80 字以内简介","tags":["风格1","风格2","风格3"]}',
+    `姓名：${name}`,
+    city ? `城市：${city}` : '',
+    `资历：${years}`,
+    `擅长风格：${styles}`,
+    intro,
+    `作品（共 ${(works || []).length} 个）：`,
+    workLines || '暂无作品',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 /**
  * 作品管理列表（E5-02 / E5-03 / E5-07）。
  * - 分页拉取，顺序与首页瀑布流一致（sort 升序）；
@@ -27,6 +86,7 @@ Page({
     loadingMore: false,
     counts: { image: 0, video: 0, minImages: 6 },
     belowThreshold: false,
+    generatingBrochure: false,
   },
 
   onShow() {
@@ -98,6 +158,7 @@ Page({
           styles: item.styles || [],
           labels: styleLabels(item.styles),
           index: item.sort + 1,
+          featured: Boolean(item.featured),
         }))
         this._allList = append ? (this._allList || []).concat(mapped) : mapped
         this.setData({
@@ -136,6 +197,64 @@ Page({
     wx.navigateTo({ url: '/pages/artist/portfolio/edit/index' })
   },
 
+  /** AI 生成宣传册文案：资料留在服务端组装提示词，密钥不下发到小程序 */
+  async onGenerateBrochure() {
+    if (this.data.generatingBrochure) return
+    if (!this.data.artistId) {
+      wx.showToast({ title: '请先登录并完善个人信息', icon: 'none' })
+      return
+    }
+
+    this.setData({ generatingBrochure: true })
+    wx.showLoading({ title: 'AI 生成中', mask: true })
+    try {
+      const profile = await request.get('/api/artist/me', null, { showError: false })
+      const result = await request.post(
+        '/api/ai/chat',
+        {
+          scene: 'portfolio_copy',
+          prompt: buildBrochurePrompt(profile || {}, this._allList || []),
+          jsonMode: true,
+          maxTokens: 512,
+        },
+        { showError: false, timeout: 60000 },
+      )
+      const brochure = extractBrochure(result && result.content)
+      this._brochure = brochure
+      wx.hideLoading()
+
+      const tags = brochure.tags.length ? `\n风格：${brochure.tags.join(' / ')}` : ''
+      wx.showModal({
+        title: brochure.title || '宣传册文案',
+        content: `${brochure.intro || '暂未生成简介'}${tags}`,
+        confirmText: '复制文案',
+        cancelText: '关闭',
+        success: (res) => {
+          if (res.confirm) this.copyBrochure()
+        },
+      })
+    } catch (error) {
+      wx.hideLoading()
+      wx.showToast({
+        title: (error && error.message) || '生成失败，请稍后重试',
+        icon: 'none',
+      })
+    } finally {
+      this.setData({ generatingBrochure: false })
+    }
+  },
+
+  copyBrochure() {
+    const brochure = this._brochure
+    if (!brochure) return
+    const tags = brochure.tags.length ? `风格：${brochure.tags.join(' / ')}` : ''
+    const text = [brochure.title, brochure.intro, tags].filter(Boolean).join('\n')
+    wx.setClipboardData({
+      data: text,
+      success: () => wx.showToast({ title: '文案已复制' }),
+    })
+  },
+
   onPreview() {
     if (!this.data.artistId) {
       wx.showToast({ title: '请先登录并完善个人信息', icon: 'none' })
@@ -169,20 +288,43 @@ Page({
     const item = this.data.list.filter((work) => work.id === id)[0]
     if (!item) return
 
+    // 代表作只能有一个：菜单文案随当前状态切换
+    const featuredLabel = item.featured ? '取消代表作' : '设为代表作'
     wx.showActionSheet({
-      itemList: ['编辑标题与风格', '上移', '下移', '删除作品'],
+      itemList: ['编辑标题与风格', featuredLabel, '上移', '下移', '删除作品'],
       success: (res) => {
         if (res.tapIndex === 0) {
           this.onOpen(event)
           return
         }
-        if (res.tapIndex === 3) {
+        if (res.tapIndex === 1) {
+          this.setFeatured(item, !item.featured)
+          return
+        }
+        if (res.tapIndex === 4) {
           this.confirmDelete(item)
           return
         }
-        this.move(id, res.tapIndex === 1 ? 'up' : 'down')
+        this.move(id, res.tapIndex === 2 ? 'up' : 'down')
       },
     })
+  },
+
+  /** 设置 / 取消代表作：本地同步把其它作品的标记清掉，保证只有一个 */
+  setFeatured(item, featured) {
+    request
+      .put(`/api/portfolio/${item.id}/featured`, { featured }, { showError: false })
+      .then(() => {
+        this._allList = (this._allList || []).map((work) => ({
+          ...work,
+          featured: featured ? work.id === item.id : false,
+        }))
+        this.applyStyleFilter()
+        wx.showToast({ title: featured ? '已设为代表作' : '已取消代表作' })
+      })
+      .catch((error) =>
+        wx.showToast({ title: (error && error.message) || '设置失败', icon: 'none' }),
+      )
   },
 
   move(id, direction) {

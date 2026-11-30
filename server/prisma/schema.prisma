@@ -43,6 +43,7 @@ model UserAuth {
   credit        CreditScore?
   pointLogs     PointLog[]
   aiUsageLogs   AiUsageLog[]
+  aiGenerationTasks AiGenerationTask[]
   invitedBy     UserAuth?    @relation("UserInvites", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   invitees      UserAuth[]   @relation("UserInvites")
 
@@ -70,11 +71,14 @@ model Artist {
   lat          Float?
   lng          Float?
   auditAt      DateTime? @map("audit_at")
+  /// 代表作：同一化妆师只能有一个，删除作品时自动置空
+  featuredPortfolioId Int? @unique @map("featured_portfolio_id")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   user        UserAuth          @relation(fields: [userId], references: [id])
   portfolios  ArtistPortfolio[]
+  featuredPortfolio ArtistPortfolio? @relation("ArtistFeaturedPortfolio", fields: [featuredPortfolioId], references: [id], onDelete: SetNull)
   schedules   ArtistSchedule[]
   visits      ArtistVisit[]
   responses   DemandResponse[]
@@ -106,6 +110,8 @@ model ArtistPortfolio {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  /// 被设为代表作的化妆师（最多一条）
+  featuredBy Artist? @relation("ArtistFeaturedPortfolio")
 
   @@index([artistId, sort])
   @@map("artist_portfolio")
@@ -341,6 +347,8 @@ model AiUsageLog {
   userId           Int      @map("user_id")
   scene            String   @db.VarChar(32)
   model            String   @db.VarChar(64)
+  taskId           String?  @map("task_id") @db.VarChar(64)
+  templateVersion  String?  @map("template_version") @db.VarChar(64)
   promptTokens     Int      @default(0) @map("prompt_tokens")
   completionTokens Int      @default(0) @map("completion_tokens")
   totalTokens      Int      @default(0) @map("total_tokens")
@@ -353,13 +361,14 @@ model AiUsageLog {
 
   @@index([userId, createdAt])
   @@index([scene, createdAt])
+  @@index([taskId, createdAt])
   @@map("ai_usage_log")
 }
 
 /// AI 运行时配置：后台可切换模型 / Base URL / API Key，密钥加密落库
 model AiConfig {
-  id           Int       @id @default(1)
-  provider     String    @default("deepseek") @db.VarChar(32)
+  id           Int       @id @default(autoincrement())
+  provider     String    @unique @db.VarChar(32)
   apiKeyCipher String?   @map("api_key_cipher") @db.VarChar(512)
   apiKeyMask   String?   @map("api_key_mask") @db.VarChar(64)
   baseURL      String    @default("https://api.deepseek.com") @map("base_url") @db.VarChar(255)
@@ -368,6 +377,51 @@ model AiConfig {
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   @@map("ai_config")
+}
+
+/// AI 提示词模板：code + version 唯一，同一 scene 只启用一个版本
+model AiTemplate {
+  id               Int      @id @default(autoincrement())
+  code             String   @db.VarChar(64)
+  scene            String   @db.VarChar(32)
+  name             String   @db.VarChar(64)
+  version          Int
+  prompt           String   @db.Text
+  referenceFileIds Json     @map("reference_file_ids")
+  enabled          Boolean  @default(false)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([code, version])
+  @@index([scene, enabled])
+  @@map("ai_template")
+}
+
+/// 生成任务：业务侧持久化状态、输入快照与产物引用，不保存外链 URL
+model AiGenerationTask {
+  id              Int       @id @default(autoincrement())
+  userId          Int       @map("user_id")
+  scene           String    @db.VarChar(32)
+  templateVersion String?   @map("template_version") @db.VarChar(64)
+  idempotencyKey  String    @map("idempotency_key") @db.VarChar(128)
+  inputSnapshot   Json      @map("input_snapshot")
+  status          String    @default("queued") @db.VarChar(16)
+  /// vision | image | pdf | done
+  step            String?   @db.VarChar(16)
+  resultFileIds   Json?     @map("result_file_ids")
+  tokens          Int       @default(0)
+  latencyMs       Int       @default(0) @map("latency_ms")
+  error           String?   @db.Text
+  traceId         String?   @map("trace_id") @db.VarChar(64)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user UserAuth @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("ai_generation_task")
 }
 
 /// 审核操作流水
@@ -584,4 +638,27 @@ model DictItem {
   @@unique([type, code])
   @@index([type, sort])
   @@map("dict_item")
+}
+
+/// 后台导航菜单：支持自定义名称、排序与父子层级
+model AdminMenu {
+  id        Int       @id @default(autoincrement())
+  /// 稳定标识，种子数据用；前端展示名可改
+  code      String    @unique @db.VarChar(64)
+  parentId  Int?      @map("parent_id")
+  name      String    @db.VarChar(32)
+  /// 页面路由；目录节点可为空
+  path      String?   @db.VarChar(128)
+  icon      String?   @db.VarChar(64)
+  /// 逗号分隔的后台角色：super,admin,auditor；为空表示全部可见
+  roles     String?   @db.VarChar(128)
+  sort      Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  parent   AdminMenu?  @relation("AdminMenuTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children AdminMenu[] @relation("AdminMenuTree")
+
+  @@index([parentId, sort])
+  @@map("admin_menu")
 }

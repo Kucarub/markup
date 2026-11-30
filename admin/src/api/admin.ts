@@ -491,11 +491,14 @@ export interface AiTestResult {
   preview: string
 }
 
-export function fetchAiConfig() {
-  return http.get<AiConfigInfo>('/api/admin/ai/config')
+export type AiProvider = 'deepseek' | 'zhipu'
+
+export function fetchAiConfig(provider?: AiProvider) {
+  return http.get<AiConfigInfo>('/api/admin/ai/config', provider ? { provider } : undefined)
 }
 
 export function updateAiConfig(payload: {
+  provider?: AiProvider
   model?: string
   baseURL?: string
   apiKey?: string
@@ -503,8 +506,149 @@ export function updateAiConfig(payload: {
   return http.put<AiConfigInfo>('/api/admin/ai/config', payload)
 }
 
-export function testAiConnection() {
-  return http.post<AiTestResult>('/api/admin/ai/test', {})
+export function testAiConnection(provider?: AiProvider) {
+  return http.post<AiTestResult>('/api/admin/ai/test', provider ? { provider } : {})
+}
+
+export interface AiPageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface AiTemplateItem {
+  id: number
+  code: string
+  scene: 'brochure_pdf' | 'tpo_reasoning'
+  name: string
+  version: number
+  prompt: string
+  referenceFileIds: unknown
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AiTemplatePayload {
+  code: string
+  scene: AiTemplateItem['scene']
+  name: string
+  prompt: string
+  referenceFileIds: number[]
+  enabled?: boolean
+}
+
+export interface AiReferenceFile {
+  id: number
+  scene: string
+  mimeType: string
+  size: number
+  url: string
+}
+
+export interface AiGenerationTaskItem {
+  id: number
+  userId: number
+  scene: AiTemplateItem['scene']
+  templateVersion: string | null
+  idempotencyKey: string
+  inputSnapshot: unknown
+  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  step: string | null
+  resultFileIds: unknown
+  resultUrls: Array<{ fileId: number; mimeType: string; url: string }>
+  aiGenerated: boolean
+  tokens: number
+  latencyMs: number
+  error: string | null
+  traceId: string | null
+  createdAt: string
+  updatedAt: string
+  user: { id: number; nickname: string | null }
+}
+
+export function fetchAiTemplates(params: Record<string, unknown> = {}) {
+  return http.get<AiPageResult<AiTemplateItem>>('/api/admin/ai/templates', params)
+}
+
+export function createAiTemplate(payload: AiTemplatePayload) {
+  return http.post<AiTemplateItem>('/api/admin/ai/templates', payload)
+}
+
+export function updateAiTemplate(id: number, payload: Partial<AiTemplatePayload>) {
+  return http.put<AiTemplateItem>(`/api/admin/ai/templates/${id}`, payload)
+}
+
+export function setAiTemplateEnabled(id: number, enabled: boolean) {
+  return http.post<{ id: number; enabled: boolean }>(
+    `/api/admin/ai/templates/${id}/${enabled ? 'enable' : 'disable'}`,
+    {},
+  )
+}
+
+export function fetchAiReferenceFiles() {
+  return http.get<AiReferenceFile[]>('/api/admin/ai/reference-files')
+}
+
+export function fetchAiTasks(params: Record<string, unknown> = {}) {
+  return http.get<AiPageResult<AiGenerationTaskItem>>('/api/admin/ai/tasks', params)
+}
+
+interface UploadSignResult {
+  fileId: number
+  uploadPath: string
+  method: string
+  headers?: Record<string, string>
+}
+
+/** 后台参考图上传：先签名，再 PUT 二进制；scene 固定为 ai_reference。 */
+export async function uploadAiReference(file: File): Promise<number> {
+  const sign = await http.post<UploadSignResult>('/api/upload/sign', {
+    scene: 'ai_reference',
+    fileName: file.name,
+    mimeType: file.type,
+    size: file.size,
+  })
+  const baseURL = import.meta.env.VITE_API_BASE || ''
+  const response = await fetch(`${baseURL}${sign.uploadPath}`, {
+    method: 'PUT',
+    body: file,
+    headers: sign.headers ?? {},
+  })
+  if (!response.ok) throw new Error(`上传失败：HTTP ${response.status}`)
+  return sign.fileId
+}
+
+/** 后台导航菜单：接口下发树形结构，前端只做展示与排序 */
+export interface AdminMenu {
+  id: number
+  parentId: number | null
+  code: string
+  name: string
+  path: string | null
+  icon: string | null
+  sort: number
+  children: AdminMenu[]
+}
+
+export function fetchAdminMenus() {
+  return http.get<AdminMenu[]>('/api/admin/menus')
+}
+
+export function createAdminMenu(payload: {
+  name: string
+  sort: number
+  parentId: number | null
+}) {
+  return http.post<AdminMenu>('/api/admin/menus', payload)
+}
+
+export function updateAdminMenu(
+  id: number,
+  payload: { name: string; sort: number; parentId: number | null },
+) {
+  return http.put<AdminMenu>(`/api/admin/menus/${id}`, payload)
 }
 
 /** 审核日志（E12-09） */

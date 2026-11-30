@@ -43,6 +43,7 @@ ARG APT_MIRROR
 ENV NODE_ENV=production \
     TZ=Asia/Shanghai \
     NODE_OPTIONS=--max-old-space-size=256 \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
 
 WORKDIR /app
@@ -50,7 +51,7 @@ WORKDIR /app
 # Prisma 引擎依赖 OpenSSL，且 slim 镜像未带 ca-certificates
 RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && apt-get install -y --no-install-recommends openssl ca-certificates chromium fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 RUN npm config set registry "${NPM_REGISTRY}" \

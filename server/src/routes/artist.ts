@@ -127,12 +127,14 @@ async function buildArtistDetail(artistId: number) {
     auditAt: artist.auditAt,
     submittedAt: artist.createdAt,
     updatedAt: artist.updatedAt,
+    featuredPortfolioId: artist.featuredPortfolioId,
     works: artist.portfolios.map((item) => ({
       id: item.id,
       fileId: fileIdByKey.get(item.url) ?? null,
       type: item.type,
       title: item.title,
       styles: asStringArray(item.styles),
+      featured: item.id === artist.featuredPortfolioId,
       // 私有桶：前端需拼接接口域名后展示，签名 15 分钟有效
       path: buildSignedPath('/api/files/raw', item.url),
     })),
@@ -421,6 +423,8 @@ async function buildPublicProfile(artistId: number) {
     include: {
       user: { select: { avatarUrl: true, nickname: true } },
       portfolios: {
+        // 封面 / 代表作只允许取已上线作品，避免对外暴露待审核或已下架内容
+        where: { status: 'online' },
         orderBy: [{ sort: 'asc' }, { id: 'asc' }],
         take: 60,
         select: { id: true, type: true, url: true, title: true, styles: true },
@@ -457,6 +461,11 @@ async function buildPublicProfile(artistId: number) {
   ])
 
   const displayName = artist.user?.nickname || artist.name
+  // 代表作优先作为分享 / 主页封面；代表作不可见时回退到首张作品
+  const featuredWork = artist.featuredPortfolioId
+    ? artist.portfolios.find((item) => item.id === artist.featuredPortfolioId)
+    : undefined
+  const coverWork = featuredWork || artist.portfolios[0]
 
   return {
     id: artist.id,
@@ -471,7 +480,8 @@ async function buildPublicProfile(artistId: number) {
     avatarUrl: artist.user?.avatarUrl || null,
     status: artist.status,
     worksTotal,
-    coverPath: artist.portfolios[0] ? buildSignedPath('/api/files/raw', artist.portfolios[0].url) : null,
+    featuredPortfolioId: featuredWork ? featuredWork.id : null,
+    coverPath: coverWork ? buildSignedPath('/api/files/raw', coverWork.url) : null,
     schedule,
     credit: { score: credit.score, level: credit.level },
     reviews: {

@@ -89,6 +89,7 @@ function send(options, retried) {
     auth = true,
     loading = false,
     showError = true,
+    timeout = 15000,
   } = options
 
   const token = getToken()
@@ -102,7 +103,7 @@ function send(options, retried) {
       url: buildUrl(url),
       method,
       data,
-      timeout: 15000,
+      timeout,
       header: {
         'content-type': 'application/json',
         ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
@@ -172,6 +173,7 @@ function send(options, retried) {
  * @param {boolean} [options.auth]        是否注入 token，默认 true
  * @param {boolean} [options.loading]     是否显示 loading，默认 false
  * @param {boolean} [options.showError]   失败是否 toast，默认 true
+ * @param {number} [options.timeout]      超时毫秒数，默认 15000
  * @returns {Promise<any>} resolve 统一响应体中的 data
  */
 function request(options) {

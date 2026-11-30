@@ -1,0 +1,118 @@
+import { Prisma } from '@prisma/client'
+import { Router } from 'express'
+import { z } from 'zod'
+import { getPrisma } from '../lib/prisma'
+import { requireAuth } from '../middlewares/auth'
+import {
+  GENERATION_SCENES,
+  resolveTemplate,
+} from '../services/ai/templates'
+import { asyncHandler } from '../utils/asyncHandler'
+import { AppError } from '../utils/errors'
+import { enqueueGeneration } from '../workers/generation'
+
+export const aiGenerateRouter = Router()
+
+const createSchema = z.object({
+  scene: z.enum(GENERATION_SCENES),
+  input: z.record(z.unknown()),
+  idempotencyKey: z.string().trim().min(1).max(128),
+})
+
+const listSchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(50).default(20),
+})
+
+const taskIdSchema = z.coerce.number().int().positive()
+
+aiGenerateRouter.post(
+  '/ai/generate',
+  requireAuth('artist', 'customer', 'guest'),
+  asyncHandler(async (req, res) => {
+    const input = createSchema.parse(req.body)
+    const userId = req.auth!.uid
+    const prisma = getPrisma()
+
+    const existing = await prisma.aiGenerationTask.findUnique({
+      where: {
+        userId_idempotencyKey: {
+          userId,
+          idempotencyKey: input.idempotencyKey,
+        },
+      },
+    })
+    if (existing) {
+      res.ok(existing)
+      return
+    }
+
+    const resolved = await resolveTemplate(input.scene, input.input)
+    const task = await prisma.aiGenerationTask.create({
+      data: {
+        userId,
+        scene: input.scene,
+        templateVersion: resolved.templateVersion,
+        idempotencyKey: input.idempotencyKey,
+        inputSnapshot: resolved.snapshot as Prisma.InputJsonValue,
+        status: 'queued',
+        step: 'vision',
+        traceId: req.traceId,
+      },
+    })
+
+    try {
+      await enqueueGeneration({
+        taskId: task.id,
+        userId,
+        scene: input.scene,
+        templateVersion: resolved.templateVersion,
+        prompt: resolved.prompt,
+        referenceFileIds: resolved.referenceFileIds,
+        traceId: req.traceId,
+      })
+    } catch (error) {
+      const detail = (error as Error).message.slice(0, 1000)
+      const message = `生成任务入队失败：${detail}`
+      await prisma.aiGenerationTask.update({
+        where: { id: task.id },
+        data: { status: 'failed', error: message },
+      })
+      throw AppError.internalError(message)
+    }
+
+    res.ok(task)
+  }),
+)
+
+aiGenerateRouter.get(
+  '/ai/tasks/:id',
+  requireAuth('artist', 'customer', 'guest'),
+  asyncHandler(async (req, res) => {
+    const id = taskIdSchema.parse(req.params.id)
+    const task = await getPrisma().aiGenerationTask.findFirst({
+      where: { id, userId: req.auth!.uid },
+    })
+    if (!task) throw AppError.notFound('生成任务不存在')
+    res.ok(task)
+  }),
+)
+
+aiGenerateRouter.get(
+  '/ai/tasks',
+  requireAuth('artist', 'customer', 'guest'),
+  asyncHandler(async (req, res) => {
+    const { page, pageSize } = listSchema.parse(req.query)
+    const where = { userId: req.auth!.uid }
+    const [items, total] = await Promise.all([
+      getPrisma().aiGenerationTask.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      getPrisma().aiGenerationTask.count({ where }),
+    ])
+    res.ok({ items, total, page, pageSize })
+  }),
+)

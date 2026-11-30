@@ -47,6 +47,153 @@
   opacity: 0.7;
 }
 
+/* AI 生成宣传册入口（参照 figmaDesign WorksPage） */
+.ai-brochure-card {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin: 0 32rpx 20rpx;
+  padding: 22rpx 24rpx;
+  border: 2rpx solid #f0dbe1;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    transform 0.1s;
+}
+
+.ai-brochure-card--hover {
+  border-color: #e6c3cc;
+  background: #f9edf1;
+  transform: scale(0.99);
+}
+
+.ai-brochure-icon {
+  position: relative;
+  flex: 0 0 88rpx;
+  width: 88rpx;
+  height: 88rpx;
+}
+
+.ai-brochure-icon__page {
+  position: absolute;
+  border-radius: 8rpx;
+}
+
+.ai-brochure-icon__page--back {
+  top: 8rpx;
+  left: 6rpx;
+  width: 46rpx;
+  height: 62rpx;
+  background: #f3d9e0;
+  transform: rotate(-10deg);
+}
+
+.ai-brochure-icon__page--front {
+  top: 6rpx;
+  left: 26rpx;
+  width: 48rpx;
+  height: 64rpx;
+  border: 2rpx solid #e6c3cc;
+  background: #ffffff;
+}
+
+.ai-brochure-icon__cover {
+  height: 22rpx;
+  margin: 6rpx;
+  border-radius: 4rpx;
+  background: var(--color-primary);
+}
+
+.ai-brochure-icon__line {
+  height: 10rpx;
+  margin: 6rpx 6rpx 0;
+  border-radius: 3rpx;
+  background: #f1ced8;
+}
+
+.ai-brochure-icon__line--short {
+  width: 22rpx;
+}
+
+.ai-brochure-icon__spark {
+  position: absolute;
+  right: -2rpx;
+  bottom: 2rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34rpx;
+  height: 34rpx;
+  border: 4rpx solid #ffffff;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 20rpx;
+  line-height: 1;
+}
+
+.ai-brochure-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.ai-brochure-title {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  color: var(--color-text-primary);
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 40rpx;
+}
+
+.ai-brochure-badge {
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 18rpx;
+  font-weight: 700;
+  line-height: 26rpx;
+  letter-spacing: 1rpx;
+}
+
+.ai-brochure-desc {
+  color: var(--color-text-secondary);
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.ai-brochure-action {
+  display: inline-flex;
+  height: 60rpx;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2rpx;
+  padding: 0 18rpx 0 24rpx;
+  border: 2rpx solid #ebcdd5;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
+  color: var(--color-primary);
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ai-brochure-chevron {
+  width: 14rpx;
+  height: 14rpx;
+  margin-top: -4rpx;
+  border-top: 3rpx solid var(--color-primary);
+  border-right: 3rpx solid var(--color-primary);
+  transform: rotate(45deg);
+}
+
 .portfolio-content {
   padding: 24rpx 32rpx 40rpx;
 }
@@ -159,11 +306,23 @@
   text-align: center;
 }
 
-.work-card__body {
-  padding: 18rpx 20rpx 20rpx;
+.work-card__featured {
+  position: absolute;
+  top: 12rpx;
+  left: 12rpx;
+  height: 40rpx;
+  padding: 0 14rpx;
+  border-radius: 999rpx;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: 18rpx;
+  font-weight: 600;
+  line-height: 40rpx;
 }
 
-.work-card__title {
+.work-card__body {
+  padding: 18rpx 20rpx 20rpx;
+}.work-card__title {
   font-size: 24rpx;
   font-weight: 600;
 }

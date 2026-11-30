@@ -6,6 +6,7 @@ import {
   testAiConnection,
   updateAiConfig,
   type AiConfigInfo,
+  type AiProvider,
   type AiTestResult,
 } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -18,22 +19,40 @@ const info = ref<AiConfigInfo | null>(null)
 const testResult = ref<AiTestResult | null>(null)
 const clearKey = ref(false)
 const form = reactive({
+  provider: 'deepseek' as AiProvider,
   model: 'deepseek-chat',
   baseURL: 'https://api.deepseek.com',
   apiKey: '',
 })
 
-const MODEL_OPTIONS = ['deepseek-chat', 'deepseek-reasoner']
+const PROVIDER_OPTIONS: Array<{ value: AiProvider; label: string }> = [
+  { value: 'deepseek', label: 'DeepSeek（文本对话）' },
+  { value: 'zhipu', label: 'Z.AI / 智谱（视觉与出图）' },
+]
+
+const MODEL_OPTIONS: Record<AiProvider, string[]> = {
+  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
+  zhipu: ['glm-4.6v', 'glm-image'],
+}
+
+const DEFAULT_BASE_URL: Record<AiProvider, string> = {
+  deepseek: 'https://api.deepseek.com',
+  zhipu: 'http://127.0.0.1:8100',
+}
+
 const sourceLabel = computed(() => (info.value?.source === 'database' ? '后台配置' : '环境变量'))
+const currentModels = computed(() => MODEL_OPTIONS[form.provider])
 
 async function load() {
   loading.value = true
   try {
-    info.value = await fetchAiConfig()
+    info.value = await fetchAiConfig(form.provider)
+    form.provider = (info.value.provider as AiProvider) || 'deepseek'
     form.model = info.value.model
-    form.baseURL = info.value.baseURL
+    form.baseURL = info.value.baseURL || DEFAULT_BASE_URL[form.provider]
     form.apiKey = ''
     clearKey.value = false
+    testResult.value = null
   } finally {
     loading.value = false
   }
@@ -43,7 +62,13 @@ async function save() {
   if (!auth.canManage) return
   saving.value = true
   try {
-    const payload: { model: string; baseURL: string; apiKey?: string } = {
+    const payload: {
+      provider: AiProvider
+      model: string
+      baseURL: string
+      apiKey?: string
+    } = {
+      provider: form.provider,
       model: form.model,
       baseURL: form.baseURL,
     }
@@ -55,7 +80,7 @@ async function save() {
     info.value = await updateAiConfig(payload)
     form.apiKey = ''
     clearKey.value = false
-    ElMessage.success('AI 配置已保存，立即生效')
+    ElMessage.success(`${form.provider} 配置已保存，不影响另一个 provider`)
   } finally {
     saving.value = false
   }
@@ -70,8 +95,8 @@ async function runTest() {
   testing.value = true
   testResult.value = null
   try {
-    testResult.value = await testAiConnection()
-    ElMessage.success('AI 连接测试成功')
+    testResult.value = await testAiConnection(form.provider)
+    ElMessage.success('连接测试成功')
   } finally {
     testing.value = false
   }
@@ -85,7 +110,7 @@ onMounted(load)
     <div class="ai-config__head">
       <div>
         <h2>AI 模型配置</h2>
-        <p>配置保存在服务端并即时生效；API Key 加密存储，页面只展示掩码。</p>
+        <p>每个 provider 独立保存，切换不会覆盖另一套配置；API Key 加密存储，页面只展示掩码。</p>
       </div>
       <div class="ai-config__badges">
         <el-tag :type="info?.apiKeyConfigured ? 'success' : 'warning'" effect="light">
@@ -100,10 +125,26 @@ onMounted(load)
       type="info"
       :closable="false"
       show-icon
-      title="环境变量作为兜底配置；一旦在这里保存过配置，后续 AI 调用会优先使用后台配置。"
+      title="deepseek 用于现有文本对话；zhipu 指向 Python ai-model-service，负责视觉推理与图像生成。"
     />
 
     <el-form label-width="120px" class="ai-config__form">
+      <el-form-item label="Provider">
+        <el-select
+          v-model="form.provider"
+          :disabled="!auth.canManage"
+          style="width: 100%"
+          @change="load"
+        >
+          <el-option
+            v-for="item in PROVIDER_OPTIONS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+
       <el-form-item label="模型">
         <el-select
           v-model="form.model"
@@ -114,13 +155,13 @@ onMounted(load)
           :disabled="!auth.canManage"
           style="width: 100%"
         >
-          <el-option v-for="model in MODEL_OPTIONS" :key="model" :label="model" :value="model" />
+          <el-option v-for="model in currentModels" :key="model" :label="model" :value="model" />
         </el-select>
-        <div class="ai-config__hint">常用模型：deepseek-chat（通用）、deepseek-reasoner（推理）</div>
+        <div class="ai-config__hint">当前 provider 常用模型：{{ currentModels.join('、') }}</div>
       </el-form-item>
 
       <el-form-item label="Base URL">
-        <el-input v-model="form.baseURL" :disabled="!auth.canManage" placeholder="https://api.deepseek.com" />
+        <el-input v-model="form.baseURL" :disabled="!auth.canManage" :placeholder="DEFAULT_BASE_URL[form.provider]" />
       </el-form-item>
 
       <el-form-item label="API Key">
@@ -132,7 +173,7 @@ onMounted(load)
           :placeholder="
             info?.apiKeyConfigured
               ? '已配置，留空表示不修改；输入新密钥将覆盖'
-              : '请输入 DeepSeek API Key'
+              : `请输入 ${form.provider} API Key / 调用凭据`
           "
           @input="clearKey = false"
         />

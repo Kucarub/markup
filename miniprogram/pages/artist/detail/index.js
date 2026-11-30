@@ -127,6 +127,7 @@ Page({
           cover: absoluteUrl(item.displayPath || item.path),
           styles: item.styles || [],
           title: item.title,
+          featured: Boolean(item.featured),
         }))
         this._allWorks = page === 1 ? mapped : (this._allWorks || []).concat(mapped)
         this.setData({
@@ -142,10 +143,13 @@ Page({
   applyStyleFilter(activeStyle) {
     const code = activeStyle === undefined ? this.data.activeStyle : activeStyle
     const all = this._allWorks || []
-    const works = (code
+    const filtered = code
       ? all.filter((item) => (item.styles || []).indexOf(code) > -1)
       : all.slice()
-    ).map((item, index) => ({ ...item, index }))
+    // 代表作固定排在最前，其余保持后台排序（不依赖 sort 稳定性）
+    const featured = filtered.filter((item) => item.featured)
+    const rest = filtered.filter((item) => !item.featured)
+    const works = featured.concat(rest).map((item, index) => ({ ...item, index }))
     const workColumns = [[], []]
     works.forEach((item, index) => workColumns[index % 2].push(item))
     this.setData({ activeStyle: code, works, workColumns })

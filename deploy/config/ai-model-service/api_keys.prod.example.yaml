@@ -1,0 +1,18 @@
+# 生产环境模板：复制到 ${DATA_DIR}/ai-model-service/api_keys.yaml 后替换 hash。
+# 生产与开发 Key 不得通用；轮换时先新增 enabled=true 的新项，再停用旧项。
+keys:
+  - tenant: wechat-markup-prod
+    key_hash: sha256:REPLACE_WITH_PROD_NODE_KEY_HASH
+    scopes: [vision, image]
+    allowed_models: [glm-4.6v, glm-image]
+    rpm: 120
+    daily_quota: 5000
+    enabled: true
+
+  - tenant: another-team-prod
+    key_hash: sha256:REPLACE_WITH_PROD_TEAM_KEY_HASH
+    scopes: [vision]
+    allowed_models: [glm-4.6v]
+    rpm: 30
+    daily_quota: 500
+    enabled: true

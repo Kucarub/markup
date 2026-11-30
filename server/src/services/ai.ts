@@ -7,6 +7,9 @@ import { AppError } from '../utils/errors'
 export const AI_SCENES = ['chat', 'demand_draft', 'portfolio_copy', 'feedback_summary'] as const
 export type AiScene = (typeof AI_SCENES)[number]
 
+export const AI_PROVIDERS = ['deepseek', 'zhipu'] as const
+export type AiProvider = (typeof AI_PROVIDERS)[number]
+
 export interface AiChatMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
@@ -47,7 +50,12 @@ interface DeepSeekResponse {
 }
 
 const CACHE_MS = 30 * 1000
-let cache: { at: number; runtime: AiRuntimeConfig; publicConfig: AiPublicConfig } | null = null
+interface CachedConfig {
+  at: number
+  runtime: AiRuntimeConfig
+  publicConfig: AiPublicConfig
+}
+const cache = new Map<AiProvider, CachedConfig>()
 
 function maskApiKey(key: string): string {
   const trimmed = key.trim()
@@ -55,7 +63,15 @@ function maskApiKey(key: string): string {
   return `${trimmed.slice(0, 4)}****${trimmed.slice(-4)}`
 }
 
-function envRuntimeConfig(): AiRuntimeConfig {
+function envRuntimeConfig(provider: AiProvider): AiRuntimeConfig {
+  if (provider === 'zhipu') {
+    return {
+      apiKey: env.AI_MODEL_API_KEY || null,
+      baseURL: env.AI_MODEL_BASE_URL,
+      model: env.AI_MODEL_VISION,
+      source: 'env',
+    }
+  }
   return {
     apiKey: env.DEEPSEEK_API_KEY || null,
     baseURL: env.DEEPSEEK_BASE_URL,
@@ -64,9 +80,13 @@ function envRuntimeConfig(): AiRuntimeConfig {
   }
 }
 
-function toPublicConfig(config: AiRuntimeConfig, mask: string | null): AiPublicConfig {
+function toPublicConfig(
+  config: AiRuntimeConfig,
+  mask: string | null,
+  provider: AiProvider,
+): AiPublicConfig {
   return {
-    provider: 'deepseek',
+    provider,
     model: config.model,
     baseURL: config.baseURL,
     apiKeyConfigured: Boolean(config.apiKey),
@@ -75,11 +95,13 @@ function toPublicConfig(config: AiRuntimeConfig, mask: string | null): AiPublicC
   }
 }
 
-async function loadConfig(): Promise<{ runtime: AiRuntimeConfig; publicConfig: AiPublicConfig }> {
-  const row = await getPrisma().aiConfig.findUnique({ where: { id: 1 } })
+async function loadConfig(
+  provider: AiProvider,
+): Promise<{ runtime: AiRuntimeConfig; publicConfig: AiPublicConfig }> {
+  const row = await getPrisma().aiConfig.findUnique({ where: { provider } })
   if (!row) {
-    const runtime = envRuntimeConfig()
-    return { runtime, publicConfig: toPublicConfig(runtime, null) }
+    const runtime = envRuntimeConfig(provider)
+    return { runtime, publicConfig: toPublicConfig(runtime, null, provider) }
   }
 
   let apiKey: string | null = null
@@ -96,37 +118,48 @@ async function loadConfig(): Promise<{ runtime: AiRuntimeConfig; publicConfig: A
     model: row.model,
     source: 'database',
   }
-  return { runtime, publicConfig: toPublicConfig(runtime, row.apiKeyMask) }
+  return { runtime, publicConfig: toPublicConfig(runtime, row.apiKeyMask, provider) }
 }
 
-async function readCache(): Promise<{ runtime: AiRuntimeConfig; publicConfig: AiPublicConfig }> {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache
-  const loaded = await loadConfig()
-  cache = { at: Date.now(), ...loaded }
-  return cache
+async function readCache(
+  provider: AiProvider,
+): Promise<{ runtime: AiRuntimeConfig; publicConfig: AiPublicConfig }> {
+  const cached = cache.get(provider)
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached
+  const loaded = await loadConfig(provider)
+  cache.set(provider, { at: Date.now(), ...loaded })
+  return loaded
 }
 
-export function clearAiConfigCache(): void {
-  cache = null
+export function clearAiConfigCache(provider?: AiProvider): void {
+  if (provider) cache.delete(provider)
+  else cache.clear()
 }
 
-export async function getAiRuntimeConfig(): Promise<AiRuntimeConfig> {
-  return (await readCache()).runtime
+export async function getAiRuntimeConfig(
+  provider: AiProvider = 'deepseek',
+): Promise<AiRuntimeConfig> {
+  return (await readCache(provider)).runtime
 }
 
-export async function getAiPublicConfig(): Promise<AiPublicConfig> {
-  return (await readCache()).publicConfig
+export async function getAiPublicConfig(
+  provider: AiProvider = 'deepseek',
+): Promise<AiPublicConfig> {
+  return (await readCache(provider)).publicConfig
 }
 
-/** 后台更新配置：apiKey 省略表示保留原值，传空串表示清空 */
+/** 后台更新配置：apiKey 省略表示保留原值，传空串表示清空；不同 provider 互不影响。 */
 export async function updateAiConfig(input: {
+  provider?: AiProvider
   model?: string
   baseURL?: string
   apiKey?: string
 }): Promise<AiPublicConfig> {
-  const row = await getPrisma().aiConfig.findUnique({ where: { id: 1 } })
-  const model = input.model || row?.model || env.DEEPSEEK_MODEL
-  const baseURL = input.baseURL || row?.baseURL || env.DEEPSEEK_BASE_URL
+  const provider = input.provider ?? 'deepseek'
+  const defaults = envRuntimeConfig(provider)
+  const row = await getPrisma().aiConfig.findUnique({ where: { provider } })
+  const model = input.model || row?.model || defaults.model
+  const baseURL = input.baseURL || row?.baseURL || defaults.baseURL
 
   let apiKeyCipher = row?.apiKeyCipher ?? null
   let apiKeyMask = row?.apiKeyMask ?? null
@@ -142,20 +175,13 @@ export async function updateAiConfig(input: {
   }
 
   await getPrisma().aiConfig.upsert({
-    where: { id: 1 },
-    create: {
-      id: 1,
-      provider: 'deepseek',
-      model,
-      baseURL,
-      apiKeyCipher,
-      apiKeyMask,
-    },
+    where: { provider },
+    create: { provider, model, baseURL, apiKeyCipher, apiKeyMask },
     update: { model, baseURL, apiKeyCipher, apiKeyMask },
   })
 
-  clearAiConfigCache()
-  return getAiPublicConfig()
+  clearAiConfigCache(provider)
+  return getAiPublicConfig(provider)
 }
 
 /**
@@ -169,7 +195,7 @@ export async function deepSeekChat(input: {
   maxTokens?: number
   jsonMode?: boolean
 }): Promise<AiChatResult> {
-  const config = await getAiRuntimeConfig()
+  const config = await getAiRuntimeConfig('deepseek')
   if (!config.apiKey) {
     throw AppError.internalError('未配置 AI 密钥，请在后台「AI 模型配置」中配置')
   }

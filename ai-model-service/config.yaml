@@ -1,0 +1,29 @@
+service:
+  name: ai-model-service
+  version: 0.1.0
+
+models:
+  - id: glm-4.6v
+    owned_by: zhipu
+    capabilities: [vision, chat]
+  - id: glm-image
+    owned_by: zhipu
+    capabilities: [image]
+
+upstream:
+  base_url: https://api.z.ai/api/paas/v4
+  vision_model: glm-4.6v
+  image_model: glm-image
+  timeout_seconds: 120
+  max_retries: 2
+  retry_backoff_ms: 500
+
+generation:
+  result_ttl_seconds: 900
+  image:
+    size_min: 512
+    size_max: 2048
+    size_step: 32
+    default_size: 1280x1280
+    max_reference_images: 4
+    max_prompt_chars: 1000

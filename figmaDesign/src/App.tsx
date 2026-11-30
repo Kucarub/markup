@@ -6,7 +6,7 @@ import { DemandDetailPage } from "./pages/DemandDetailPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
 import { MinePage } from "./pages/MinePage";
 import { LoggedOutPage } from "./pages/LoggedOutPage";
-import { FeedbackPage } from "./pages/FeedbackPage";
+import { WorksPage } from "./pages/WorksPage";
 import type { Demand } from "./data/mockData";
 
 export type MainTab = "home" | "demands" | "portfolio" | "mine";
@@ -19,7 +19,7 @@ export default function App() {
   const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
   const [toast, setToast] = useState("");
   const isAuthenticated = false;
-  const isReviewingFeedback = true;
+  const isReviewingWorksPage = true;
 
   const showToast = (message: string) => setToast(message);
 
@@ -106,8 +106,8 @@ export default function App() {
   return (
     <main className="app-stage">
       <section className="mobile-shell" aria-label="妆集化妆师端">
-        {isReviewingFeedback ? (
-          <FeedbackPage onToast={showToast} />
+        {isReviewingWorksPage ? (
+          <WorksPage onToast={showToast} />
         ) : isAuthenticated ? (
           <>{page}</>
         ) : (

@@ -76,7 +76,7 @@ interface PortfolioRow {
   createdAt: Date
 }
 
-function toListItem(item: PortfolioRow, fileIdByKey: Map<string, number>) {
+function toListItem(item: PortfolioRow, fileIdByKey: Map<string, number>, featuredId?: number | null) {
   return {
     id: item.id,
     fileId: fileIdByKey.get(item.url) ?? null,
@@ -85,6 +85,8 @@ function toListItem(item: PortfolioRow, fileIdByKey: Map<string, number>) {
     styles: asStringArray(item.styles),
     sort: item.sort,
     status: item.status,
+    /// 是否为该化妆师的代表作（同一时间只能有一个）
+    featured: Boolean(featuredId) && item.id === featuredId,
     createdAt: item.createdAt,
     // 私有桶：签名 15 分钟有效，前端需拼接接口域名
     path: buildSignedPath('/api/files/raw', item.url),
@@ -97,7 +99,7 @@ function toListItem(item: PortfolioRow, fileIdByKey: Map<string, number>) {
   }
 }
 
-async function withFileIds(items: PortfolioRow[]) {
+async function withFileIds(items: PortfolioRow[], featuredId?: number | null) {
   const keys = items.map((item) => item.url)
   const files = keys.length
     ? await getPrisma().fileObject.findMany({
@@ -106,7 +108,7 @@ async function withFileIds(items: PortfolioRow[]) {
       })
     : []
   const fileIdByKey = new Map(files.map((file) => [file.objectKey, file.id]))
-  return items.map((item) => toListItem(item, fileIdByKey))
+  return items.map((item) => toListItem(item, fileIdByKey, featuredId))
 }
 
 /**
@@ -122,7 +124,12 @@ portfolioRouter.get(
 
     const artist = await prisma.artist.findUnique({
       where: { id: artistId },
-      select: { userId: true, status: true, profileCompleted: true },
+      select: {
+        userId: true,
+        status: true,
+        profileCompleted: true,
+        featuredPortfolioId: true,
+      },
     })
     if (!artist) throw AppError.notFound('化妆师不存在')
 
@@ -155,7 +162,8 @@ portfolioRouter.get(
 
     const countByType = new Map(counts.map((item) => [item.type, item._count._all]))
     res.ok({
-      ...pageResult(await withFileIds(items), total, pagination),
+      ...pageResult(await withFileIds(items, artist.featuredPortfolioId), total, pagination),
+      featuredPortfolioId: artist.featuredPortfolioId,
       counts: {
         image: countByType.get('image') || 0,
         video: countByType.get('video') || 0,
@@ -299,8 +307,50 @@ portfolioRouter.put(
         ...(input.styles !== undefined ? { styles: input.styles } : {}),
       },
     })
-    const [item] = await withFileIds([updated])
+    const [item] = await withFileIds([updated], artist.featuredPortfolioId)
     res.ok(item)
+  }),
+)
+
+const featuredSchema = z.object({ featured: z.boolean().default(true) })
+
+/**
+ * 设置 / 取消代表作（同一化妆师只能有一个）。
+ * 唯一性由 artist.featured_portfolio_id 唯一索引保证，无需先清空其它作品。
+ */
+portfolioRouter.put(
+  '/portfolio/:id/featured',
+  requireAuth('artist'),
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params)
+    const { featured } = featuredSchema.parse(req.body || {})
+    const prisma = getPrisma()
+    const artist = await currentArtist(req.auth!.uid)
+
+    const target = await prisma.artistPortfolio.findFirst({ where: { id, artistId: artist.id } })
+    if (!target) throw AppError.notFound('作品不存在')
+
+    if (!featured) {
+      // 幂等取消：只清除指向该作品的代表作标记，避免误清其它作品
+      if (artist.featuredPortfolioId === id) {
+        await prisma.artist.update({
+          where: { id: artist.id },
+          data: { featuredPortfolioId: null },
+        })
+      }
+      res.ok({ id, featured: false })
+      return
+    }
+
+    if (target.status !== 'online') {
+      throw AppError.badRequest('仅已上线的作品可设为代表作')
+    }
+
+    await prisma.artist.update({
+      where: { id: artist.id },
+      data: { featuredPortfolioId: id },
+    })
+    res.ok({ id, featured: true })
   }),
 )
 

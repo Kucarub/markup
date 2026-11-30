@@ -1,0 +1,105 @@
+import { getPrisma } from '../../lib/prisma'
+import { AppError } from '../../utils/errors'
+
+export const GENERATION_SCENES = ['brochure_pdf', 'tpo_reasoning'] as const
+export type GenerationScene = (typeof GENERATION_SCENES)[number]
+
+export interface ResolvedTemplate {
+  templateId: number
+  code: string
+  version: number
+  templateVersion: string
+  prompt: string
+  referenceFileIds: Array<string | number>
+  snapshot: Record<string, unknown>
+}
+
+const SENSITIVE_KEY = /(phone|mobile|tel|email|idcard|identity|address|wechat|openid|token|apikey)/i
+
+function sanitizeString(value: string): string {
+  return value
+    .replace(/data:image\/[^;]+;base64,[^\s]+/gi, '[image-omitted]')
+    .replace(/1[3-9]\d{9}/g, '***')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '***')
+}
+
+function sanitizeValue(value: unknown, key = '', depth = 0): unknown {
+  if (typeof value === 'string') {
+    if (SENSITIVE_KEY.test(key)) return '***'
+    const text = sanitizeString(value)
+    return text.length > 512 ? `[omitted:${text.length}]` : text
+  }
+  if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
+    return value
+  }
+  if (depth > 5) return '[depth-limit]'
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((item) => sanitizeValue(item, key, depth + 1))
+  }
+  if (typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([childKey, child]) => [
+        childKey,
+        sanitizeValue(child, childKey, depth + 1),
+      ]),
+    )
+  }
+  return '[unsupported]'
+}
+
+function readByPath(input: Record<string, unknown>, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (current, segment) =>
+        current && typeof current === 'object'
+          ? (current as Record<string, unknown>)[segment]
+          : undefined,
+      input,
+    )
+}
+
+function renderPrompt(prompt: string, input: Record<string, unknown>): string {
+  return prompt.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_match, path: string) => {
+    const value = readByPath(input, path)
+    if (value === null || value === undefined) return ''
+    if (typeof value === 'object') return JSON.stringify(sanitizeValue(value, path))
+    return String(value)
+  })
+}
+
+function parseReferenceFileIds(raw: unknown): Array<string | number> {
+  const source = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { ids?: unknown }).ids)
+      ? ((raw as { ids: unknown[] }).ids)
+      : []
+  return source.filter(
+    (item): item is string | number =>
+      typeof item === 'string' || typeof item === 'number',
+  )
+}
+
+/** 按 scene 取启用模板的最高版本，生成 system prompt 与脱敏输入快照。 */
+export async function resolveTemplate(
+  scene: GenerationScene,
+  input: Record<string, unknown>,
+): Promise<ResolvedTemplate> {
+  const template = await getPrisma().aiTemplate.findFirst({
+    where: { scene, enabled: true },
+    orderBy: { version: 'desc' },
+  })
+  if (!template) {
+    throw AppError.notFound(`场景 ${scene} 没有启用的模板`)
+  }
+
+  return {
+    templateId: template.id,
+    code: template.code,
+    version: template.version,
+    templateVersion: `${template.code}@${template.version}`,
+    prompt: renderPrompt(template.prompt, input),
+    referenceFileIds: parseReferenceFileIds(template.referenceFileIds),
+    snapshot: sanitizeValue(input) as Record<string, unknown>,
+  }
+}

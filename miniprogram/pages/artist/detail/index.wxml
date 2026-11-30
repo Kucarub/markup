@@ -198,6 +198,7 @@
                   <view class="work-item__tri"></view>
                 </view>
               </block>
+              <view wx:if="{{item.featured}}" class="work-item__featured">代表作</view>
             </view>
             <view class="work-item__title ellipsis">{{item.title}}</view>
           </view>

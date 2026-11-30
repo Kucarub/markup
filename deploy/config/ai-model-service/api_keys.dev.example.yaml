@@ -1,0 +1,18 @@
+# 开发环境模板：复制到 ${DATA_DIR}/ai-model-service/api_keys.yaml 后替换 hash。
+# 明文 Key 只写入 deploy/.env 的 AI_MODEL_API_KEY，不提交到 Git。
+keys:
+  - tenant: wechat-markup-dev
+    key_hash: sha256:REPLACE_WITH_DEV_NODE_KEY_HASH
+    scopes: [vision, image]
+    allowed_models: [glm-4.6v, glm-image]
+    rpm: 60
+    daily_quota: 1000
+    enabled: true
+
+  - tenant: team-vision-dev
+    key_hash: sha256:REPLACE_WITH_DEV_TEAM_KEY_HASH
+    scopes: [vision]
+    allowed_models: [glm-4.6v]
+    rpm: 20
+    daily_quota: 200
+    enabled: true

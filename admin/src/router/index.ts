@@ -85,10 +85,28 @@ const router = createRouter({
           meta: { title: 'AI 模型配置', roles: ALL_ROLES },
         },
         {
+          path: 'ai-templates',
+          name: 'ai-templates',
+          component: () => import('@/views/ai/AiTemplatesView.vue'),
+          meta: { title: 'AI 模板管理', roles: ALL_ROLES },
+        },
+        {
+          path: 'ai-tasks',
+          name: 'ai-tasks',
+          component: () => import('@/views/ai/AiTasksView.vue'),
+          meta: { title: 'AI 生成任务', roles: ALL_ROLES },
+        },
+        {
           path: 'logs',
           name: 'logs',
           component: () => import('@/views/logs/AuditLogsView.vue'),
           meta: { title: '审核日志', roles: ALL_ROLES },
+        },
+        {
+          path: 'menus',
+          name: 'menus',
+          component: () => import('@/views/menus/MenusView.vue'),
+          meta: { title: '菜单管理', roles: ALL_ROLES },
         },
       ],
     },

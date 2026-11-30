@@ -12,6 +12,7 @@ miniprogram/miniprogram_npm/
 miniprogram/.miniprogram/
 
 # env & secrets
+deploy/config/ai-model-service/api_keys.yaml
 .env
 .env.*
 !.env.example

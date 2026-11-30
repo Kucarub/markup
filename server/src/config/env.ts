@@ -31,6 +31,19 @@ const envSchema = z.object({
   DEEPSEEK_BASE_URL: z.string().url().default('https://api.deepseek.com'),
   DEEPSEEK_MODEL: z.string().default('deepseek-chat'),
   DEEPSEEK_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  /** AI 编排服务独立进程：内部调用需携带 X-Internal-Token */
+  AI_SERVICE_PORT: z.coerce.number().int().positive().default(3200),
+  AI_SERVICE_TOKEN: z.string().min(16).optional(),
+  /** Python 通用模型服务：Node 侧只作为能力供应商调用 */
+  AI_MODEL_BASE_URL: z.string().url().default('http://127.0.0.1:8100'),
+  AI_MODEL_API_KEY: z.string().optional(),
+  AI_MODEL_VISION: z.string().default('glm-4.6v'),
+  AI_MODEL_IMAGE: z.string().default('glm-image'),
+  AI_MODEL_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  AI_MODEL_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  AI_MODEL_RETRY_BACKOFF_MS: z.coerce.number().int().nonnegative().default(500),
+  /** PDF worker 使用的本机 Chrome/Edge 可执行文件；留空则 PDF 步骤报错 */
+  PUPPETEER_EXECUTABLE_PATH: z.string().optional(),
 })
 
 const parsed = envSchema.safeParse(process.env)

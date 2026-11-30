@@ -1,32 +1,36 @@
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore, type AdminRole } from '@/stores/auth'
+import type { AdminMenu } from '@/api/admin'
+import AdminMenuTree from '@/components/AdminMenuTree.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useMenuStore } from '@/stores/menu'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const menuStore = useMenuStore()
 
-const allRoles: AdminRole[] = ['super', 'admin', 'auditor']
-const menus = [
-  { path: '/dashboard', label: '数据看板', roles: allRoles },
-  { path: '/audit/artists', label: '化妆师审核', roles: allRoles },
-  { path: '/users', label: '用户管理', roles: allRoles },
-  { path: '/points', label: '积分管理', roles: allRoles },
-  { path: '/demands', label: '需求管理', roles: allRoles },
-  { path: '/orders', label: '服务记录', roles: allRoles },
-  { path: '/portfolios', label: '作品管理', roles: allRoles },
-  { path: '/reports', label: '举报处理', roles: allRoles },
-  { path: '/feedbacks', label: '意见反馈', roles: allRoles },
-  { path: '/ai-config', label: 'AI 模型配置', roles: allRoles },
-  { path: '/logs', label: '审核日志', roles: allRoles },
-]
-
-/** 按登录角色隐藏无权限菜单 */
-const visibleMenus = computed(() => menus.filter((item) => item.roles.includes(auth.role)))
 const activeMenu = computed(() => (route.meta.activeMenu as string) || route.path)
 const displayName = computed(() => auth.name || '运营同学')
+
+/** 当前路由所在的目录链，用于展开对应父级菜单 */
+function collectOpenGroups(items: AdminMenu[], chain: string[]): string[] {
+  for (const item of items) {
+    if (item.path === activeMenu.value) return chain
+    if (item.children?.length) {
+      const found = collectOpenGroups(item.children, [...chain, `group-${item.id}`])
+      if (found.length) return found
+    }
+  }
+  return []
+}
+const defaultOpeneds = computed(() => collectOpenGroups(menuStore.tree, []))
+
+onMounted(() => {
+  menuStore.load()
+})
 
 async function handleLogout() {
   await ElMessageBox.confirm('确认退出登录？', '提示', {
@@ -35,6 +39,7 @@ async function handleLogout() {
     type: 'warning',
   })
   auth.logout()
+  menuStore.invalidate()
   router.replace('/login')
 }
 </script>
@@ -43,10 +48,14 @@ async function handleLogout() {
   <el-container class="layout">
     <el-aside width="220px" class="layout__aside">
       <div class="layout__brand">后台管理系统</div>
-      <el-menu :default-active="activeMenu" router class="layout__menu">
-        <el-menu-item v-for="item in visibleMenus" :key="item.path" :index="item.path">
-          {{ item.label }}
-        </el-menu-item>
+      <el-menu
+        :key="activeMenu"
+        :default-active="activeMenu"
+        :default-openeds="defaultOpeneds"
+        router
+        class="layout__menu"
+      >
+        <AdminMenuTree :menus="menuStore.tree" />
       </el-menu>
     </el-aside>
 

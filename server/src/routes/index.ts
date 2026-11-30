@@ -1,11 +1,15 @@
 import { Router } from 'express'
 import { aiRouter } from './ai'
+import { aiGenerateRouter } from './aiGenerate'
 import { adminAiRouter } from './admin/ai'
+import { adminAiTasksRouter } from './admin/aiTasks'
+import { adminAiTemplatesRouter } from './admin/aiTemplates'
 import { adminAuditLogRouter } from './admin/auditLogs'
 import { adminAuditRouter } from './admin/audits'
 import { adminAuthRouter } from './admin/auth'
 import { adminDemandRouter } from './admin/demands'
 import { adminFeedbackRouter } from './admin/feedback'
+import { adminMenuRouter } from './admin/menus'
 import { adminPointRouter } from './admin/points'
 import { adminPortfolioRouter } from './admin/portfolios'
 import { adminReportRouter } from './admin/reports'
@@ -38,8 +42,11 @@ export const apiRouter = Router()
 apiRouter.use(healthRouter)
 apiRouter.use(authRouter)
 apiRouter.use(aiRouter)
+apiRouter.use(aiGenerateRouter)
 apiRouter.use(adminAuthRouter)
 apiRouter.use(adminAiRouter)
+apiRouter.use(adminAiTemplatesRouter)
+apiRouter.use(adminAiTasksRouter)
 apiRouter.use(adminAuditRouter)
 apiRouter.use(adminUserRouter)
 apiRouter.use(adminPointRouter)
@@ -48,6 +55,7 @@ apiRouter.use(adminServiceOrderRouter)
 apiRouter.use(adminPortfolioRouter)
 apiRouter.use(adminReportRouter)
 apiRouter.use(adminFeedbackRouter)
+apiRouter.use(adminMenuRouter)
 apiRouter.use(adminAuditLogRouter)
 apiRouter.use(adminStatsRouter)
 apiRouter.use(artistRouter)

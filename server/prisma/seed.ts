@@ -28,6 +28,30 @@ const DICTS: Array<{ type: string; code: string; label: string; sort: number }> 
   { type: 'service_type', code: 'photo', label: '写真拍摄', sort: 4 },
 ]
 
+const ADMIN_MENUS: Array<{
+  code: string
+  parentCode: string | null
+  name: string
+  path: string | null
+  sort: number
+}> = [
+  { code: 'dashboard', parentCode: null, name: '数据看板', path: '/dashboard', sort: 10 },
+  { code: 'artist-audit', parentCode: null, name: '化妆师审核', path: '/audit/artists', sort: 20 },
+  { code: 'users', parentCode: null, name: '用户管理', path: '/users', sort: 30 },
+  { code: 'points', parentCode: null, name: '积分管理', path: '/points', sort: 40 },
+  { code: 'demands', parentCode: null, name: '需求管理', path: '/demands', sort: 50 },
+  { code: 'orders', parentCode: null, name: '服务记录', path: '/orders', sort: 60 },
+  { code: 'portfolios', parentCode: null, name: '作品管理', path: '/portfolios', sort: 70 },
+  { code: 'reports', parentCode: null, name: '举报处理', path: '/reports', sort: 80 },
+  { code: 'feedbacks', parentCode: null, name: '意见反馈', path: '/feedbacks', sort: 90 },
+  { code: 'system', parentCode: null, name: '系统设置', path: null, sort: 100 },
+  { code: 'ai-config', parentCode: 'system', name: 'AI 模型配置', path: '/ai-config', sort: 10 },
+  { code: 'audit-logs', parentCode: 'system', name: '审核日志', path: '/logs', sort: 20 },
+  { code: 'menus', parentCode: 'system', name: '菜单管理', path: '/menus', sort: 30 },
+  { code: 'ai-templates', parentCode: 'system', name: 'AI 模板管理', path: '/ai-templates', sort: 40 },
+  { code: 'ai-tasks', parentCode: 'system', name: 'AI 生成任务', path: '/ai-tasks', sort: 50 },
+]
+
 async function seedAdmin() {
   const passwordHash = await bcrypt.hash('Admin@123456', 10)
   await prisma.adminUser.upsert({
@@ -53,6 +77,35 @@ async function seedDicts() {
     data: { enabled: false },
   })
   console.info(`[seed] dict_item: ${DICTS.length} 条，停用旧城市 ${stale.count} 条`)
+}
+
+/** 菜单只在空表时写入默认树，避免重复 seed 覆盖后台已修改的名称 / 排序 / 层级 */
+async function seedAdminMenus() {
+  if (await prisma.adminMenu.count()) {
+    console.info('[seed] admin_menu: 保留已有菜单配置')
+    return
+  }
+  const idByCode = new Map<string, number>()
+  for (const item of ADMIN_MENUS) {
+    const created = await prisma.adminMenu.create({
+      data: {
+        code: item.code,
+        name: item.name,
+        path: item.path,
+        sort: item.sort,
+        roles: 'super,admin,auditor',
+      },
+    })
+    idByCode.set(item.code, created.id)
+  }
+  for (const item of ADMIN_MENUS) {
+    if (!item.parentCode) continue
+    await prisma.adminMenu.update({
+      where: { code: item.code },
+      data: { parentId: idByCode.get(item.parentCode) },
+    })
+  }
+  console.info(`[seed] admin_menu: ${ADMIN_MENUS.length} 条`)
 }
 
 async function seedDemoArtist() {
@@ -119,6 +172,7 @@ async function seedDemoCustomer() {
 async function main() {
   await seedAdmin()
   await seedDicts()
+  await seedAdminMenus()
   await seedDemoArtist()
   await seedDemoCustomer()
 }

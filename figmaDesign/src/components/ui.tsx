@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import {
   BriefcaseBusiness,
   ChevronLeft,
+  CircleDot,
   CircleUserRound,
   Home,
   Images,
   MapPin,
+  MoreHorizontal,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
@@ -97,6 +99,30 @@ export function TopNav({
         </div>
         <h1>{title}</h1>
         <div className="nav-slot nav-right">{right}</div>
+      </div>
+    </header>
+  );
+}
+
+export function MiniProgramNav({ title, onBack }: { title: string; onBack?: () => void }) {
+  return (
+    <header className="mp-nav">
+      <StatusBar />
+      <div className="mp-nav-row">
+        <div className="mp-nav-side">
+          {onBack && (
+            <button className="icon-btn" onClick={onBack} aria-label="返回">
+              <ChevronLeft size={24} />
+            </button>
+          )}
+        </div>
+        <strong className="mp-nav-title">{title}</strong>
+        {/* WeChat draws this capsule natively; it is mirrored here so layouts keep clear of it. */}
+        <div className="mp-capsule" aria-hidden="true">
+          <MoreHorizontal size={19} strokeWidth={3} />
+          <span />
+          <CircleDot size={18} strokeWidth={2.2} />
+        </div>
       </div>
     </header>
   );

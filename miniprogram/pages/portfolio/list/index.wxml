@@ -19,6 +19,33 @@
       </view>
     </view>
 
+    <view
+      class="ai-brochure-card"
+      hover-class="ai-brochure-card--hover"
+      bindtap="onGenerateBrochure"
+    >
+      <view class="ai-brochure-icon">
+        <view class="ai-brochure-icon__page ai-brochure-icon__page--back"></view>
+        <view class="ai-brochure-icon__page ai-brochure-icon__page--front">
+          <view class="ai-brochure-icon__cover"></view>
+          <view class="ai-brochure-icon__line"></view>
+          <view class="ai-brochure-icon__line ai-brochure-icon__line--short"></view>
+        </view>
+        <view class="ai-brochure-icon__spark">✦</view>
+      </view>
+      <view class="ai-brochure-copy">
+        <view class="ai-brochure-title">
+          <text class="ai-brochure-badge">AI</text>
+          <text>生成宣传册</text>
+        </view>
+        <view class="ai-brochure-desc">整合个人资料与作品，生成专属宣传文案</view>
+      </view>
+      <view class="ai-brochure-action">
+        <text>{{generatingBrochure ? '生成中' : '生成'}}</text>
+        <view class="ai-brochure-chevron"></view>
+      </view>
+    </view>
+
     <scroll-view class="style-filter" scroll-x>
       <view
         class="style-filter__chip {{activeStyle === item.code ? 'style-filter__chip--on' : ''}}"
@@ -85,6 +112,7 @@
                 </view>
               </block>
               <view class="work-card__order">#{{item.index}}</view>
+              <view wx:if="{{item.featured}}" class="work-card__featured">代表作</view>
             </view>
             <view class="work-card__body">
               <view class="work-card__title ellipsis">{{item.title || '未命名作品'}}</view>

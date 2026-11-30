@@ -1,15 +1,14 @@
-# 2C2G 单机编排：只跑 MySQL + API 两个容器
-# Nginx 装在宿主机（省 30M 内存），admin 静态文件由宿主机 Nginx 托管
+# 单机编排：MySQL + Redis + API + ai-service + ai-model-service + pdf-worker
+# Nginx 装在宿主机（省内存），admin 静态文件由宿主机 Nginx 托管
 # 启动：docker compose --env-file .env up -d
 
 name: wechat-markup
 
 services:
   db:
-    # 国内环境请把 mysql:5.7 也推到自己的 ACR，再用 MYSQL_IMAGE 指向它（ECS 直连 Docker Hub 通常不可用）
+    # 国内环境请把 mysql:5.7 也推到自己的 ACR，再用 MYSQL_IMAGE 指向它
     image: ${MYSQL_IMAGE:-mysql:5.7}
     restart: unless-stopped
-    # 2G 内存专用参数：buffer pool 256M、关闭 performance_schema、binlog 只留 3 天
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -25,7 +24,6 @@ services:
       - --tmp-table-size=16M
       - --max-heap-table-size=16M
       - --skip-name-resolve
-      # MySQL 5.7 用 expire_logs_days（天）；binlog-expire-logs-seconds 是 8.0 才有的变量
       - --expire-logs-days=3
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?请在 .env 中设置 DB_ROOT_PASSWORD}
@@ -33,14 +31,64 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - "${DATA_DIR:-/srv/wechat}/mysql:/var/lib/mysql"
-    # 不发布 3306：只在 compose 内网可达，公网端口仅靠安全组兜底
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 20s
       timeout: 5s
       retries: 10
       start_period: 60s
-    mem_limit: 768m
+    mem_limit: 640m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "2"
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "10000"]
+    volumes:
+      - "${DATA_DIR:-/srv/wechat}/redis:/data"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  ai-model-service:
+    image: ${AI_MODEL_IMAGE:-wechat-markup-ai-model:latest}
+    build:
+      context: ../ai-model-service
+    restart: unless-stopped
+    environment:
+      ZHIPU_BASE_URL: ${ZHIPU_BASE_URL:-https://api.z.ai/api/paas/v4}
+      ZHIPU_API_KEY: ${ZHIPU_API_KEY:-}
+      REQUIRE_ZHIPU_KEY: ${REQUIRE_ZHIPU_KEY:-true}
+      AI_MODEL_VISION: ${AI_MODEL_VISION:-glm-4.6v}
+      AI_MODEL_IMAGE: ${AI_MODEL_IMAGE:-glm-image}
+      RESULT_URL_TTL_SECONDS: ${RESULT_URL_TTL_SECONDS:-900}
+      RESULT_TOKEN_SECRET: ${RESULT_TOKEN_SECRET:?请在 .env 中设置 RESULT_TOKEN_SECRET}
+      PUBLIC_BASE_URL: http://ai-model-service:8100
+      API_KEYS_FILE: /app/config/api_keys.yaml
+      LOG_LEVEL: ${AI_MODEL_LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - "${DATA_DIR:-/srv/wechat}/ai-model-service/api_keys.yaml:/app/config/api_keys.yaml:ro"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8100/healthz', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 256m
     logging:
       driver: json-file
       options:
@@ -52,19 +100,23 @@ services:
     build:
       context: ../server
       args:
-        # Docker Hub 不可达时改成 public.ecr.aws/docker/library/node:20-slim
         NODE_IMAGE: ${NODE_IMAGE:-node:20-slim}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     env_file:
       - .env
-    # 只绑本机回环，外部流量统一走宿主机 Nginx
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      AI_MODEL_BASE_URL: http://ai-model-service:8100
+      AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:?请在 .env 中设置 AI_MODEL_API_KEY}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?请在 .env 中设置 AI_SERVICE_TOKEN}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
-      # 未配置 OSS 时的本地私有桶（配置 OSS 后该目录不再增长）
       - "${DATA_DIR:-/srv/wechat}/storage:/app/storage"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/ping').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -72,7 +124,79 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    mem_limit: 512m
+    mem_limit: 384m
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "2"
+
+  ai-service:
+    image: ${IMAGE:-wechat-markup-api:latest}
+    build:
+      context: ../server
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:20-slim}
+    command: ["node", "dist/aiServiceIndex.js"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-model-service:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      AI_MODEL_BASE_URL: http://ai-model-service:8100
+      AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:?请在 .env 中设置 AI_MODEL_API_KEY}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?请在 .env 中设置 AI_SERVICE_TOKEN}
+    ports:
+      - "127.0.0.1:3200:3200"
+    volumes:
+      - "${DATA_DIR:-/srv/wechat}/storage:/app/storage"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3200/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: 192m
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "2"
+
+  pdf-worker:
+    image: ${IMAGE:-wechat-markup-api:latest}
+    build:
+      context: ../server
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:20-slim}
+    command: ["node", "dist/pdfWorkerIndex.js"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-model-service:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      AI_MODEL_BASE_URL: http://ai-model-service:8100
+      AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:?请在 .env 中设置 AI_MODEL_API_KEY}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?请在 .env 中设置 AI_SERVICE_TOKEN}
+    volumes:
+      - "${DATA_DIR:-/srv/wechat}/storage:/app/storage"
+    mem_limit: 256m
     stop_grace_period: 15s
     logging:
       driver: json-file

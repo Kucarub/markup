@@ -9,13 +9,20 @@
   },
   "scripts": {
     "dev:server": "tsx watch src/index.ts",
+    "dev:ai-service": "tsx watch src/aiServiceIndex.ts",
+    "dev:pdf-worker": "tsx watch src/pdfWorkerIndex.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "start:ai-service": "node dist/aiServiceIndex.js",
+    "start:pdf-worker": "node dist/pdfWorkerIndex.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",
     "prisma:studio": "prisma studio",
-    "db:clear-users": "node scripts/clear-users.cjs"
+    "db:clear-users": "node scripts/clear-users.cjs",
+    "logs:retention": "node scripts/retention.cjs",
+    "verify:ai-e2e": "node scripts/verify-ai-e2e.cjs",
+    "load:ai": "node scripts/load-ai.cjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -23,12 +30,14 @@
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "bcryptjs": "^2.4.3",
+    "bullmq": "^5.81.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.2",
+    "puppeteer-core": "^24.43.1",
     "zod": "^3.24.1"
   },
   "devDependencies": {
