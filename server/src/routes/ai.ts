@@ -25,6 +25,8 @@ const SCENE_PROMPTS: Record<AiScene, string> = {
     '你是作品集文案助手。请为化妆师作品生成简洁的标题、简介和风格标签建议，语气专业克制，不要夸大。',
   feedback_summary:
     '你是用户反馈分析助手。请输出：问题分类、摘要、优先级（高/中/低）和处理建议，不要输出无关内容。',
+  brochure_a4:
+    '你是化妆师 A4 宣传册排版助手。请严格按模板前置提示词输出 JSON，不要输出解释文字。',
 }
 
 const chatSchema = z.object({

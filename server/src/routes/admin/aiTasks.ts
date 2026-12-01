@@ -22,6 +22,8 @@ const taskSelect = {
   id: true,
   userId: true,
   scene: true,
+  provider: true,
+  model: true,
   templateVersion: true,
   idempotencyKey: true,
   inputSnapshot: true,

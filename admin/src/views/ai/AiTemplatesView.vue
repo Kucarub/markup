@@ -30,17 +30,15 @@ const formRef = ref<any>(null)
 const query = reactive({ scene: '', enabled: '' })
 const form = reactive({
   code: '',
-  scene: 'tpo_reasoning' as AiTemplateItem['scene'],
+  scene: 'brochure_a4' as AiTemplateItem['scene'],
   name: '',
+  prePrompt: '',
   prompt: '',
   referenceFileIds: [] as number[],
   enabled: false,
 })
 
-const SCENE_OPTIONS = [
-  { value: 'brochure_pdf', label: '宣传册 PDF' },
-  { value: 'tpo_reasoning', label: 'TPO 推理' },
-]
+const SCENE_OPTIONS = [{ value: 'brochure_a4', label: 'A4 宣传册' }]
 
 const rules = {
   code: [{ required: true, message: '请输入模板编码', trigger: 'blur' }],
@@ -98,8 +96,9 @@ function openCreate() {
   currentId.value = null
   Object.assign(form, {
     code: '',
-    scene: 'tpo_reasoning',
+    scene: 'brochure_a4',
     name: '',
+    prePrompt: '',
     prompt: '',
     referenceFileIds: [],
     enabled: false,
@@ -114,6 +113,7 @@ function openEdit(row: AiTemplateItem) {
     code: row.code,
     scene: row.scene,
     name: row.name,
+    prePrompt: row.prePrompt || '',
     prompt: row.prompt,
     referenceFileIds: fileIds(row.referenceFileIds),
     enabled: row.enabled,
@@ -132,6 +132,7 @@ async function save() {
         code: form.code.trim(),
         scene: form.scene,
         name: form.name.trim(),
+        prePrompt: form.prePrompt.trim(),
         prompt: form.prompt.trim(),
         referenceFileIds: form.referenceFileIds,
         enabled: form.enabled,
@@ -140,6 +141,7 @@ async function save() {
     } else if (currentId.value) {
       await updateAiTemplate(currentId.value, {
         name: form.name.trim(),
+        prePrompt: form.prePrompt.trim(),
         prompt: form.prompt.trim(),
         referenceFileIds: form.referenceFileIds,
       })
@@ -213,7 +215,8 @@ onMounted(() => {
       <el-table-column label="版本" width="110">
         <template #default="{ row }">{{ row.code }}@{{ row.version }}</template>
       </el-table-column>
-      <el-table-column prop="prompt" label="提示词" min-width="260" show-overflow-tooltip />
+      <el-table-column prop="prePrompt" label="前置提示词" min-width="220" show-overflow-tooltip />
+      <el-table-column prop="prompt" label="风格提示词" min-width="220" show-overflow-tooltip />
       <el-table-column label="启用" width="90">
         <template #default="{ row }">
           <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">
@@ -258,16 +261,26 @@ onMounted(() => {
         <el-form-item label="名称" prop="name">
           <el-input v-model="form.name" :disabled="!auth.canManage" />
         </el-form-item>
-        <el-form-item label="提示词" prop="prompt">
+        <el-form-item label="前置提示词" prop="prePrompt">
+          <el-input
+            v-model="form.prePrompt"
+            type="textarea"
+            :rows="8"
+            :disabled="!auth.canManage"
+            placeholder="供应商无关的通用约束；留空则使用服务端默认提示词"
+          />
+        </el-form-item>
+        <el-form-item label="风格提示词" prop="prompt">
           <el-input
             v-model="form.prompt"
             type="textarea"
-            :rows="6"
+            :rows="5"
             :disabled="!auth.canManage"
             placeholder="支持 {{字段名}} 占位符"
           />
         </el-form-item>
         <el-form-item label="参考图">
+          <div class="ai-config__hint">参考图选填；仅支持视觉输入的模型可使用，DeepSeek 请留空。</div>
           <div class="ai-templates__reference">
             <el-select
               v-model="form.referenceFileIds"

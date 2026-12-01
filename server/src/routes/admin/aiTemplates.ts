@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { getPrisma } from '../../lib/prisma'
 import { ADMIN_ALL, ADMIN_MANAGE, requireAdminRole } from '../../middlewares/adminRole'
 import { requireAuth } from '../../middlewares/auth'
+import { resolvePrePrompt } from '../../services/ai/prePrompt'
 import { GENERATION_SCENES } from '../../services/ai/templates'
 import { buildSignedPath } from '../../services/storage'
 import { asyncHandler } from '../../utils/asyncHandler'
@@ -22,6 +23,7 @@ const createSchema = z.object({
   code: z.string().trim().min(1).max(64),
   scene: z.enum(GENERATION_SCENES),
   name: z.string().trim().min(1).max(64),
+  prePrompt: z.string().trim().max(12000).optional(),
   prompt: z.string().trim().min(1).max(8000),
   referenceFileIds: z.array(z.number().int().positive()).max(4).default([]),
   enabled: z.boolean().default(false),
@@ -29,6 +31,7 @@ const createSchema = z.object({
 
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(64).optional(),
+  prePrompt: z.string().trim().max(12000).optional(),
   prompt: z.string().trim().min(1).max(8000).optional(),
   referenceFileIds: z.array(z.number().int().positive()).max(4).optional(),
 })
@@ -124,6 +127,7 @@ adminAiTemplatesRouter.post(
           scene: input.scene,
           name: input.name,
           version,
+          prePrompt: resolvePrePrompt(input.prePrompt),
           prompt: input.prompt,
           referenceFileIds: input.referenceFileIds,
           enabled: input.enabled,
@@ -155,6 +159,7 @@ adminAiTemplatesRouter.put(
         scene: current.scene,
         name: input.name ?? current.name,
         version: (latest?.version ?? current.version) + 1,
+        prePrompt: resolvePrePrompt(input.prePrompt ?? current.prePrompt),
         prompt: input.prompt ?? current.prompt,
         referenceFileIds: (input.referenceFileIds ?? current.referenceFileIds) as Prisma.InputJsonValue,
         // 编辑不自动启用新版本，避免历史任务不可复现；需管理员显式启用。

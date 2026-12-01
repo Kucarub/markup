@@ -8,7 +8,6 @@ export interface ModelUsage {
   promptTokens: number
   completionTokens: number
   totalTokens: number
-  imageCount: number
 }
 
 export interface ModelChatInput {
@@ -24,33 +23,6 @@ export interface ModelChatResult {
   content: string
   model: string
   responseId: string
-  usage: ModelUsage
-  latencyMs: number
-}
-
-export interface ModelImageInput {
-  model: string
-  prompt: string
-  size: string
-  n: number
-  responseFormat: 'url' | 'b64_json'
-  referenceImages?: string[]
-  quality?: 'hd' | 'standard'
-  user?: string
-  traceId?: string
-}
-
-export interface ModelImageItem {
-  url: string | null
-  b64Json: string | null
-  expiresAt: string | null
-  revisedPrompt: string | null
-}
-
-export interface ModelImageResult {
-  created: number
-  model: string
-  data: ModelImageItem[]
   usage: ModelUsage
   latencyMs: number
 }
@@ -77,7 +49,6 @@ function normalizeUsage(raw: unknown): ModelUsage {
     promptTokens: Number(value.prompt_tokens ?? 0),
     completionTokens: Number(value.completion_tokens ?? 0),
     totalTokens: Number(value.total_tokens ?? 0),
-    imageCount: Number(value.image_count ?? 0),
   }
 }
 
@@ -199,18 +170,6 @@ interface ChatUpstream {
   usage?: unknown
 }
 
-interface ImageUpstream {
-  created?: number
-  model?: string
-  data?: Array<{
-    url?: string | null
-    b64_json?: string | null
-    expires_at?: string | null
-    revised_prompt?: string | null
-  }>
-  usage?: unknown
-}
-
 export async function modelChat(input: ModelChatInput): Promise<ModelChatResult> {
   const started = Date.now()
   const payload = await requestJson<ChatUpstream>(
@@ -238,41 +197,6 @@ export async function modelChat(input: ModelChatInput): Promise<ModelChatResult>
     content,
     model: payload.model ?? input.model,
     responseId: payload.id ?? '',
-    usage: normalizeUsage(payload.usage),
-    latencyMs: Date.now() - started,
-  }
-}
-
-export async function modelImage(input: ModelImageInput): Promise<ModelImageResult> {
-  const started = Date.now()
-  const payload = await requestJson<ImageUpstream>(
-    '/v1/images/generations',
-    {
-      model: input.model,
-      prompt: input.prompt,
-      size: input.size,
-      n: input.n,
-      response_format: input.responseFormat,
-      ...(input.referenceImages?.length
-        ? { reference_images: input.referenceImages }
-        : {}),
-      ...(input.quality ? { quality: input.quality } : {}),
-      ...(input.user ? { user: input.user } : {}),
-    },
-    input.traceId,
-  )
-
-  const data = (payload.data ?? []).map((item) => ({
-    url: item.url ?? null,
-    b64Json: item.b64_json ?? null,
-    expiresAt: item.expires_at ?? null,
-    revisedPrompt: item.revised_prompt ?? null,
-  }))
-
-  return {
-    created: payload.created ?? Math.floor(Date.now() / 1000),
-    model: payload.model ?? input.model,
-    data,
     usage: normalizeUsage(payload.usage),
     latencyMs: Date.now() - started,
   }

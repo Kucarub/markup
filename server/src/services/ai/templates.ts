@@ -1,7 +1,8 @@
 import { getPrisma } from '../../lib/prisma'
 import { AppError } from '../../utils/errors'
+import { resolvePrePrompt } from './prePrompt'
 
-export const GENERATION_SCENES = ['brochure_pdf', 'tpo_reasoning'] as const
+export const GENERATION_SCENES = ['brochure_a4'] as const
 export type GenerationScene = (typeof GENERATION_SCENES)[number]
 
 export interface ResolvedTemplate {
@@ -9,6 +10,7 @@ export interface ResolvedTemplate {
   code: string
   version: number
   templateVersion: string
+  prePrompt: string
   prompt: string
   referenceFileIds: Array<string | number>
   snapshot: Record<string, unknown>
@@ -98,6 +100,7 @@ export async function resolveTemplate(
     code: template.code,
     version: template.version,
     templateVersion: `${template.code}@${template.version}`,
+    prePrompt: resolvePrePrompt(template.prePrompt),
     prompt: renderPrompt(template.prompt, input),
     referenceFileIds: parseReferenceFileIds(template.referenceFileIds),
     snapshot: sanitizeValue(input) as Record<string, unknown>,

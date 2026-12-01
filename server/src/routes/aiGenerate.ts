@@ -3,6 +3,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { getPrisma } from '../lib/prisma'
 import { requireAuth } from '../middlewares/auth'
+import { buildImageManifest } from '../services/ai/imageManifest'
+import { loadArtistProfileSnapshot } from '../services/ai/profileSnapshot'
 import {
   GENERATION_SCENES,
   resolveTemplate,
@@ -47,16 +49,36 @@ aiGenerateRouter.post(
       return
     }
 
+    const isA4 = input.scene === 'brochure_a4'
+    let profile: Awaited<ReturnType<typeof loadArtistProfileSnapshot>> | undefined
+    let imageManifest: Awaited<ReturnType<typeof buildImageManifest>> | undefined
+    if (isA4) {
+      const artistId = z.coerce.number().int().positive().parse(input.input.artistId)
+      profile = await loadArtistProfileSnapshot({ artistId, userId })
+      imageManifest = await buildImageManifest({ artistId, userId })
+      if (imageManifest.length === 0) {
+        throw AppError.badRequest('请先上传并上线至少一张作品图')
+      }
+    }
+
     const resolved = await resolveTemplate(input.scene, input.input)
+    const snapshot = isA4 && profile && imageManifest
+      ? {
+          ...resolved.snapshot,
+          profile,
+          imageFileIds: imageManifest.map((item) => item.fileId),
+        }
+      : resolved.snapshot
+
     const task = await prisma.aiGenerationTask.create({
       data: {
         userId,
         scene: input.scene,
         templateVersion: resolved.templateVersion,
         idempotencyKey: input.idempotencyKey,
-        inputSnapshot: resolved.snapshot as Prisma.InputJsonValue,
+        inputSnapshot: snapshot as Prisma.InputJsonValue,
         status: 'queued',
-        step: 'vision',
+        step: isA4 ? 'profile' : 'vision',
         traceId: req.traceId,
       },
     })
@@ -69,6 +91,9 @@ aiGenerateRouter.post(
         templateVersion: resolved.templateVersion,
         prompt: resolved.prompt,
         referenceFileIds: resolved.referenceFileIds,
+        prePrompt: resolved.prePrompt,
+        profile,
+        imageManifest,
         traceId: req.traceId,
       })
     } catch (error) {

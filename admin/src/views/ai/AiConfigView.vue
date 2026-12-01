@@ -26,22 +26,40 @@ const form = reactive({
 })
 
 const PROVIDER_OPTIONS: Array<{ value: AiProvider; label: string }> = [
-  { value: 'deepseek', label: 'DeepSeek（文本对话）' },
-  { value: 'zhipu', label: 'Z.AI / 智谱（视觉与出图）' },
+  { value: 'deepseek', label: 'DeepSeek（文本对话 / A4 排版）' },
+  { value: 'zhipu', label: 'Z.AI / 智谱（旧 Python 能力服务，非 A4 主链路）' },
+  { value: 'openai', label: 'OpenAI 兼容（P1 骨架，未启用）' },
+  { value: 'tongyi', label: '通义千问兼容（P1 骨架，未启用）' },
+  { value: 'claude', label: 'Claude（P1 骨架，未启用）' },
 ]
+
+const VISION_CAPABLE: Record<AiProvider, boolean> = {
+  deepseek: false,
+  zhipu: true,
+  openai: true,
+  tongyi: true,
+  claude: true,
+}
 
 const MODEL_OPTIONS: Record<AiProvider, string[]> = {
   deepseek: ['deepseek-chat', 'deepseek-reasoner'],
-  zhipu: ['glm-4.6v', 'glm-image'],
+  zhipu: ['glm-4.6v'],
+  openai: ['gpt-4o-mini', 'gpt-4o'],
+  tongyi: ['qwen-plus', 'qwen-max'],
+  claude: ['claude-3-5-sonnet-latest', 'claude-3-opus-latest'],
 }
 
 const DEFAULT_BASE_URL: Record<AiProvider, string> = {
   deepseek: 'https://api.deepseek.com',
   zhipu: 'http://127.0.0.1:8100',
+  openai: 'https://api.openai.com/v1',
+  tongyi: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  claude: 'https://api.anthropic.com/v1',
 }
 
 const sourceLabel = computed(() => (info.value?.source === 'database' ? '后台配置' : '环境变量'))
 const currentModels = computed(() => MODEL_OPTIONS[form.provider])
+const supportsVision = computed(() => VISION_CAPABLE[form.provider])
 
 async function load() {
   loading.value = true
@@ -117,6 +135,9 @@ onMounted(load)
           {{ info?.apiKeyConfigured ? '密钥已配置' : '密钥未配置' }}
         </el-tag>
         <el-tag type="info" effect="plain">来源：{{ sourceLabel }}</el-tag>
+        <el-tag :type="supportsVision ? 'success' : 'warning'" effect="plain">
+          视觉输入：{{ supportsVision ? '支持' : '不支持' }}
+        </el-tag>
       </div>
     </div>
 
@@ -125,7 +146,16 @@ onMounted(load)
       type="info"
       :closable="false"
       show-icon
-      title="deepseek 用于现有文本对话；zhipu 指向 Python ai-model-service，负责视觉推理与图像生成。"
+      title="A4 宣传册使用文本模型读取化妆师资料并输出 HTML；作品图只引用真实上传照片。"
+    />
+    <el-alert
+      v-if="!supportsVision"
+      class="ai-config__notice"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="当前 provider 不支持参考图"
+      description="使用 DeepSeek 等纯文本模型时，A4 模板请留空参考图；否则生成会被阻断。"
     />
 
     <el-form label-width="120px" class="ai-config__form">
@@ -183,6 +213,15 @@ onMounted(load)
         </div>
       </el-form-item>
     </el-form>
+
+    <el-alert
+      v-if="['openai', 'tongyi', 'claude'].includes(form.provider)"
+      class="ai-config__notice"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="P1 骨架仅保存配置与校验请求体，不会发起真实模型调用"
+    />
 
     <div class="ai-config__actions">
       <el-button type="primary" :loading="saving" :disabled="!auth.canManage" @click="save">

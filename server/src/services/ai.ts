@@ -4,15 +4,31 @@ import { decryptSensitive, encryptSensitive } from '../utils/crypto'
 import { AppError } from '../utils/errors'
 
 /** 大模型调用场景：后续业务接口统一从这里取场景枚举，避免散落字符串 */
-export const AI_SCENES = ['chat', 'demand_draft', 'portfolio_copy', 'feedback_summary'] as const
+export const AI_SCENES = [
+  'chat',
+  'demand_draft',
+  'portfolio_copy',
+  'feedback_summary',
+  'brochure_a4',
+] as const
 export type AiScene = (typeof AI_SCENES)[number]
 
-export const AI_PROVIDERS = ['deepseek', 'zhipu'] as const
+export const AI_PROVIDERS = [
+  'deepseek',
+  'zhipu',
+  'openai',
+  'tongyi',
+  'claude',
+] as const
 export type AiProvider = (typeof AI_PROVIDERS)[number]
+
+export type AiChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
 
 export interface AiChatMessage {
   role: 'system' | 'user' | 'assistant'
-  content: string
+  content: string | AiChatContentPart[]
 }
 
 export interface AiChatResult {
@@ -69,6 +85,30 @@ function envRuntimeConfig(provider: AiProvider): AiRuntimeConfig {
       apiKey: env.AI_MODEL_API_KEY || null,
       baseURL: env.AI_MODEL_BASE_URL,
       model: env.AI_MODEL_VISION,
+      source: 'env',
+    }
+  }
+  if (provider === 'openai') {
+    return {
+      apiKey: env.OPENAI_API_KEY || null,
+      baseURL: env.OPENAI_BASE_URL,
+      model: env.OPENAI_MODEL,
+      source: 'env',
+    }
+  }
+  if (provider === 'tongyi') {
+    return {
+      apiKey: env.TONGYI_API_KEY || null,
+      baseURL: env.TONGYI_BASE_URL,
+      model: env.TONGYI_MODEL,
+      source: 'env',
+    }
+  }
+  if (provider === 'claude') {
+    return {
+      apiKey: env.CLAUDE_API_KEY || null,
+      baseURL: env.CLAUDE_BASE_URL,
+      model: env.CLAUDE_MODEL,
       source: 'env',
     }
   }

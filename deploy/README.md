@@ -1,15 +1,19 @@
 # 部署手册（2 vCPU / 2 GiB / 40 GiB / 不限流量）
 
-单机部署形态：**MySQL + Redis + API + ai-service + ai-model-service + pdf-worker + 宿主机 Nginx**，admin 静态文件由宿主机 Nginx 托管，图片走 OSS 直连。
+单机部署形态：**MySQL + Redis + API + pdf-worker + 宿主机 Nginx** 承载 A4 宣传册主链路；`ai-service` 与 Python `ai-model-service` 保留为旧版能力服务，非本期主链路。admin 静态文件由宿主机 Nginx 托管，图片走 OSS 直连。
 
 ```
 公网 80/443 → 宿主机 Nginx ─┬─ /            → /var/www/wechat-admin（admin dist）
                             └─ /api/*, /api-docs → 127.0.0.1:3000（api 容器）
 api 容器 ── db 容器（3306 仅 compose 内网）
 api 容器 ── redis 容器（BullMQ 任务队列）
-ai-service / pdf-worker ── redis + ai-model-service
+api 容器 ── DeepSeek（文本模型，输出一页 A4 HTML）
+pdf-worker ── redis + 本地 Chromium（打印 A4 PDF）
+ai-service / ai-model-service ── 旧版能力服务，非 A4 主链路（其他团队使用时才需启动）
 ai-model-service ── Z.AI 上游（仅容器内网可访问）
 ```
+
+A4 主链路**不生成、不修改、不风格化人脸**：作品图只来自化妆师真实上传照片；模型只输出版式与 CSS 裁切参数。
 
 内存预算：系统 300M + dockerd 120M + MySQL 640M + Redis 96M + API 384M + ai-service 192M + ai-model-service 256M + pdf-worker 256M + Nginx 30M ≈ **2.27G**，2G 机器需启用 2G swap，并按实际并发下调各容器 mem_limit。
 磁盘预算：系统 5G + 镜像 1.5G + MySQL 数据 3–6G + 日志 0.5G ≈ **12G / 36G 可用**。
@@ -204,8 +208,8 @@ docker compose --env-file .env run --rm --no-deps api npm run logs:retention
 - 配置 OSS 后，图片地址是 `https://<bucket>.oss-cn-xxx.aliyuncs.com/...`，需把该域名加入 **downloadFile 合法域名**
 - OSS Bucket 保持**私有**权限（默认），不要开公共读：读取全靠 15 分钟签名地址，上传经服务器转发
 - admin 的 `VITE_API_BASE` 留空即可，同域请求
-- `ai-service` 3200 与 `ai-model-service` 8100 只绑 `127.0.0.1`，不需要公网域名；Python 返回的短时结果 URL 由 Node 拉取后落 `fileObject`，客户端仍访问业务侧签名地址
-- 展示 AI 产物时按任务返回的 `aiGenerated` 标注「AI 生成」；PDF 页脚已内置该标识
+- `ai-service` 3200 与 `ai-model-service` 8100 只绑 `127.0.0.1`，不需要公网域名；两者属于旧版能力服务，A4 宣传册主链路不调用 Python 出图接口
+- 展示 A4 产物时标注「AI 辅助排版」；PDF 页脚已内置该标识，不使用「AI 生成图片」标识
 
 ---
 
@@ -218,6 +222,7 @@ docker compose --env-file .env run --rm --no-deps api npm run logs:retention
 | `ai-service` 返回 401 | `AI_SERVICE_TOKEN` 与调用方不一致；确认 `.env` 已重建容器 |
 | Python 服务返回 `40100/40300/42900` | 分别为 Key 无效、scope/模型越权、rpm/日配额限流；429 按 `Retry-After` 退避，Key 调整见 `AI_MODEL_KEYS.md` |
 | 生成任务失败且错误含 `Connection is closed` | Redis 不可用；检查 `redis` 容器健康与 `REDIS_URL=redis://redis:6379/0` |
+| 生成任务失败且错误含 `Redis version needs to be greater or equal than 5.0.0` | BullMQ 要求 Redis ≥ 5；本地 3.2 会导致入队失败，改用 compose 的 `redis:7-alpine` 或升级本地 Redis |
 | PDF 无中文或渲染失败 | 确认镜像安装了 `chromium` / `fonts-noto-cjk`，且 `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium` |
 | 上传 413 | 检查 Nginx `client_max_body_size`（默认 8m）与 `MAX_UPLOAD_MB` |
 | 图片地址仍是 `/api/files/raw?...` | `OSS_BUCKET/REGION/ACCESS_KEY_ID/ACCESS_KEY_SECRET` 四个变量不全，未切到 OSS |
@@ -234,7 +239,11 @@ docker compose --env-file .env run --rm --no-deps api npm run logs:retention
 ```bash
 cd /path/to/wechat_markup/server
 
-# Python 能力层健康检查与鉴权检查
+# A4 主链路健康检查
+curl http://127.0.0.1:3000/api/ping
+curl http://127.0.0.1:3200/healthz
+
+# 旧版 Python 能力服务（可选，非 A4 主链路）
 curl http://127.0.0.1:8100/healthz
 curl -H "X-API-Key: <AI_MODEL_API_KEY>" http://127.0.0.1:8100/v1/models
 
@@ -244,11 +253,21 @@ LOAD_BASE=http://127.0.0.1:3000 LOAD_TOKEN=<现有账号token> \
 LOAD_BASE=http://127.0.0.1:3000 LOAD_TOKEN=<现有账号token> \
   LOAD_CONCURRENCY=10 LOAD_REQUESTS=40 npm run load:ai
 
-# S1：PDF；S2：中文推理 + 2 张图。会触发真实模型调用，需先确认付费授权
+# A4 宣传册：真实 DeepSeek 文本调用 + 本地 Chromium 渲染，需先确认付费授权
 VERIFY_BASE=http://127.0.0.1:3000 VERIFY_AI_TOKEN=<现有账号token> \
-  VERIFY_AI_SCENE=brochure_pdf npm run verify:ai-e2e
-VERIFY_BASE=http://127.0.0.1:3000 VERIFY_AI_TOKEN=<现有账号token> \
-  VERIFY_AI_SCENE=tpo_reasoning npm run verify:ai-e2e
+  VERIFY_AI_ARTIST_ID=1 npm run verify:ai-e2e
 ```
 
-`verify:ai-e2e` 校验重复 `idempotencyKey` 返回同一 taskId、任务成功、产物 scene（`ai_pdf` / `ai_output`）及 `ai_usage_log`。当前本地非付费压测基线：并发 5/20 请求 p95 **31ms**，并发 10/40 请求 p95 **41ms**，均 0 失败；该结果不能替代付费 S1/S2 与单任务成本实测。合规材料与展示标识见 `AI_COMPLIANCE.md`。
+`verify:ai-e2e` 固定校验 `scene=brochure_a4`：重复 `idempotencyKey` 返回同一 taskId、任务成功、产物同时包含 `ai_pdf` 与 `ai_html`、没有 AI 图片产物，并写入含 token 的 `ai_usage_log`。当前本地非付费压测基线：并发 5/20 请求 p95 **31ms**，并发 10/40 请求 p95 **41ms**，均 0 失败；该结果不能替代真实 DeepSeek 调用与单任务成本实测。合规材料与展示标识见 `AI_COMPLIANCE.md`。
+
+## 十一、P1 文本模型骨架配置（不发起真实调用）
+
+后台「AI 模型配置」可保存下列 provider 的 `model / baseURL / key`，`chat()` 只构建请求体并返回明确的「未启用真实调用」错误，不发送任何请求：
+
+| provider | 对应适配器 | 环境变量 | 默认 Base URL |
+|---|---|---|---|
+| `openai` | `openaiCompatible.ts` | `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL` | `https://api.openai.com/v1` |
+| `tongyi` | `openaiCompatible.ts` | `TONGYI_API_KEY` / `TONGYI_BASE_URL` / `TONGYI_MODEL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `claude` | `claude.ts` | `CLAUDE_API_KEY` / `CLAUDE_BASE_URL` / `CLAUDE_MODEL` / `CLAUDE_API_VERSION` | `https://api.anthropic.com/v1` |
+
+三者的 `supportsVision=true`，但本期 A4 主链路仍固定使用 `deepseek`；启用真实调用前需要补齐适配器实现与付费授权。

@@ -35,6 +35,7 @@ const signSchema = z.object({
     'ai_input',
     'ai_output',
     'ai_pdf',
+    'ai_html',
   ]),
   fileName: z.string().min(1).max(128),
   mimeType: z.string().min(3).max(64),

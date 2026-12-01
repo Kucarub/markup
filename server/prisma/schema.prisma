@@ -386,6 +386,7 @@ model AiTemplate {
   scene            String   @db.VarChar(32)
   name             String   @db.VarChar(64)
   version          Int
+  prePrompt        String   @map("pre_prompt") @db.Text
   prompt           String   @db.Text
   referenceFileIds Json     @map("reference_file_ids")
   enabled          Boolean  @default(false)
@@ -402,11 +403,13 @@ model AiGenerationTask {
   id              Int       @id @default(autoincrement())
   userId          Int       @map("user_id")
   scene           String    @db.VarChar(32)
+  provider        String?   @db.VarChar(32)
+  model           String?   @db.VarChar(64)
   templateVersion String?   @map("template_version") @db.VarChar(64)
   idempotencyKey  String    @map("idempotency_key") @db.VarChar(128)
   inputSnapshot   Json      @map("input_snapshot")
   status          String    @default("queued") @db.VarChar(16)
-  /// vision | image | pdf | done
+  /// profile | html | pdf | done
   step            String?   @db.VarChar(16)
   resultFileIds   Json?     @map("result_file_ids")
   tokens          Int       @default(0)
@@ -607,7 +610,7 @@ model StatsDaily {
 model FileObject {
   id        Int      @id @default(autoincrement())
   userId    Int?     @map("user_id")
-  /// portfolio | watermark | avatar | license | id_card | report
+  /// portfolio | watermark | avatar | license | id_card | report | ai_reference | ai_input | ai_output | ai_pdf | ai_html
   scene     String   @db.VarChar(16)
   bucket    String   @db.VarChar(64)
   objectKey String   @unique @map("object_key") @db.VarChar(180)
@@ -615,6 +618,9 @@ model FileObject {
   url       String?  @db.VarChar(1024)
   size      Int      @default(0)
   mimeType  String   @map("mime_type") @db.VarChar(64)
+  /// 图片原始宽高；历史数据为空时由生成任务解析并回填
+  width     Int?
+  height    Int?
   /// pending | uploaded | deleted
   status    String   @default("pending") @db.VarChar(16)
   createdAt DateTime @default(now()) @map("created_at")

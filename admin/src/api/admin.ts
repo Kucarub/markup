@@ -491,7 +491,7 @@ export interface AiTestResult {
   preview: string
 }
 
-export type AiProvider = 'deepseek' | 'zhipu'
+export type AiProvider = 'deepseek' | 'zhipu' | 'openai' | 'tongyi' | 'claude'
 
 export function fetchAiConfig(provider?: AiProvider) {
   return http.get<AiConfigInfo>('/api/admin/ai/config', provider ? { provider } : undefined)
@@ -520,9 +520,10 @@ export interface AiPageResult<T> {
 export interface AiTemplateItem {
   id: number
   code: string
-  scene: 'brochure_pdf' | 'tpo_reasoning'
+  scene: 'brochure_a4'
   name: string
   version: number
+  prePrompt: string
   prompt: string
   referenceFileIds: unknown
   enabled: boolean
@@ -534,6 +535,7 @@ export interface AiTemplatePayload {
   code: string
   scene: AiTemplateItem['scene']
   name: string
+  prePrompt?: string
   prompt: string
   referenceFileIds: number[]
   enabled?: boolean
@@ -551,6 +553,8 @@ export interface AiGenerationTaskItem {
   id: number
   userId: number
   scene: AiTemplateItem['scene']
+  provider: string | null
+  model: string | null
   templateVersion: string | null
   idempotencyKey: string
   inputSnapshot: unknown

@@ -9,10 +9,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const query = reactive({ userId: '', scene: '', status: '' })
 
-const SCENE_OPTIONS = [
-  { value: 'brochure_pdf', label: '宣传册 PDF' },
-  { value: 'tpo_reasoning', label: 'TPO 推理' },
-]
+const SCENE_OPTIONS = [{ value: 'brochure_a4', label: 'A4 宣传册' }]
 
 const STATUS_OPTIONS = [
   { value: 'queued', label: '排队中', tag: 'info' },
@@ -22,8 +19,8 @@ const STATUS_OPTIONS = [
 ]
 
 const STEP_LABEL: Record<string, string> = {
-  vision: '视觉推理',
-  image: '图像生成',
+  profile: '资料读取',
+  html: 'HTML 生成',
   pdf: 'PDF 渲染',
   done: '完成',
 }
@@ -73,7 +70,7 @@ onMounted(load)
     <div class="ai-tasks__head">
       <div>
         <h2>AI 生成任务</h2>
-        <p>查看任务状态、步骤耗时与产物；失败原因和 traceId 可用于串联 Python 服务日志。</p>
+        <p>查看任务状态、步骤耗时与产物；A4 宣传册使用文本模型排版，产物为 PDF 与 HTML 快照。</p>
       </div>
     </div>
 
@@ -102,14 +99,18 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column prop="templateVersion" label="模板版本" width="150" />
+      <el-table-column prop="provider" label="Provider" width="100" />
+      <el-table-column prop="model" label="模型" width="130" show-overflow-tooltip />
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="tagType(row.status)" effect="plain">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="标识" width="90">
-        <template #default>
-          <el-tag type="warning" effect="plain">AI 生成</el-tag>
+        <template #default="{ row }">
+          <el-tag type="warning" effect="plain">
+            {{ row.scene === 'brochure_a4' ? 'AI 辅助排版' : 'AI 生成' }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="步骤" width="110">
@@ -136,6 +137,14 @@ onMounted(load)
               target="_blank"
             >
               查看 PDF
+            </a>
+            <a
+              v-for="item in row.resultUrls.filter((url) => url.mimeType.startsWith('text/html'))"
+              :key="item.fileId"
+              :href="item.url"
+              target="_blank"
+            >
+              查看 HTML
             </a>
           </div>
           <span v-else>—</span>
