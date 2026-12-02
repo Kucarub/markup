@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { ElLoading, ElMessage, ElMessageBox } from 'element-plus'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import {
   createAiTemplate,
+  deleteAiTemplate,
   fetchAiReferenceFiles,
+  fetchAiTemplateDefaultData,
   fetchAiTemplates,
   setAiTemplateEnabled,
+  testAiTemplate,
   updateAiTemplate,
+  updateAiTemplateDefaultData,
   uploadAiReference,
   type AiReferenceFile,
   type AiTemplateItem,
+  type AiTemplateTestResult,
 } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
 
@@ -26,6 +31,15 @@ const dialogVisible = ref(false)
 const isCreate = ref(true)
 const currentId = ref<number | null>(null)
 const formRef = ref<any>(null)
+const defaultDataVisible = ref(false)
+const defaultDataLoading = ref(false)
+const defaultDataSaving = ref(false)
+const defaultDataText = ref('{}')
+const testingId = ref<number | null>(null)
+const testDialogVisible = ref(false)
+const testResult = ref<AiTemplateTestResult | null>(null)
+/** 全屏 loading 实例：请求结束或组件卸载时都要关闭，避免遮罩残留 */
+let testLoadingInstance: ReturnType<typeof ElLoading.service> | null = null
 
 const query = reactive({ scene: '', enabled: '' })
 const form = reactive({
@@ -159,10 +173,91 @@ async function toggleEnabled(row: AiTemplateItem) {
   const action = row.enabled ? '停用' : '启用'
   await ElMessageBox.confirm(`确认${action}模板 ${row.code}@${row.version}？`, action, {
     type: 'warning',
+    closeOnClickModal: false,
   })
   await setAiTemplateEnabled(row.id, !row.enabled)
   ElMessage.success(`${action}成功`)
   await load()
+}
+
+async function removeTemplate(row: AiTemplateItem) {
+  if (!auth.canManage) return
+  await ElMessageBox.confirm(
+    `确认删除模板 ${row.code}@${row.version}？删除后不可恢复。`,
+    '删除模板',
+    { type: 'warning', closeOnClickModal: false },
+  )
+  await deleteAiTemplate(row.id)
+  ElMessage.success('模板已删除')
+  await load()
+}
+
+async function openDefaultData() {
+  defaultDataVisible.value = true
+  defaultDataLoading.value = true
+  try {
+    const result = await fetchAiTemplateDefaultData('brochure_a4')
+    defaultDataText.value = JSON.stringify(result.data, null, 2)
+  } catch {
+    defaultDataVisible.value = false
+  } finally {
+    defaultDataLoading.value = false
+  }
+}
+
+async function saveDefaultData() {
+  if (!auth.canManage) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(defaultDataText.value)
+  } catch {
+    ElMessage.error('默认数据必须是合法 JSON')
+    return
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    ElMessage.error('默认数据必须是 JSON 对象')
+    return
+  }
+  defaultDataSaving.value = true
+  try {
+    await updateAiTemplateDefaultData({
+      scene: 'brochure_a4',
+      data: parsed as Record<string, unknown>,
+    })
+    ElMessage.success('默认数据已保存')
+    defaultDataVisible.value = false
+  } finally {
+    defaultDataSaving.value = false
+  }
+}
+
+async function testTemplate(row: AiTemplateItem) {
+  if (!auth.canManage) return
+  await ElMessageBox.confirm(
+    `将使用「默认数据编辑」中的系统默认数据，真实调用模型生成一版 A4 预览，会产生模型费用。确认测试 ${row.code}@${row.version}？`,
+    '测试生成',
+    { type: 'warning', confirmButtonText: '开始测试', closeOnClickModal: false },
+  )
+  const loading = ElLoading.service({
+    lock: true,
+    fullscreen: true,
+    text: '正在调用模型生成 A4 预览，约需 10~30 秒，请勿关闭页面…',
+    background: 'rgba(255, 255, 255, 0.72)',
+  })
+  testLoadingInstance = loading
+  testingId.value = row.id
+  try {
+    testResult.value = await testAiTemplate(row.id)
+    testDialogVisible.value = true
+  } finally {
+    loading.close()
+    testLoadingInstance = null
+    testingId.value = null
+  }
+}
+
+function openTestFile(url: string) {
+  window.open(url, '_blank', 'noopener')
 }
 
 async function handleUpload(options: { file: File }) {
@@ -181,6 +276,11 @@ onMounted(() => {
   void load()
   void loadReferenceFiles()
 })
+
+onBeforeUnmount(() => {
+  testLoadingInstance?.close()
+  testLoadingInstance = null
+})
 </script>
 
 <template>
@@ -190,7 +290,10 @@ onMounted(() => {
         <h2>AI 模板管理</h2>
         <p>编辑会生成新版本；同一场景只启用一个版本，历史任务仍按原版本追溯。</p>
       </div>
-      <el-button v-if="auth.canManage" type="primary" @click="openCreate">新建模板</el-button>
+      <div class="ai-templates__actions">
+        <el-button v-if="auth.canManage" @click="openDefaultData">默认数据编辑</el-button>
+        <el-button v-if="auth.canManage" type="primary" @click="openCreate">新建模板</el-button>
+      </div>
     </div>
 
     <div class="ai-templates__filters">
@@ -224,7 +327,7 @@ onMounted(() => {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="180" fixed="right">
+      <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
           <el-button v-if="auth.canManage" link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button
@@ -234,6 +337,26 @@ onMounted(() => {
             @click="toggleEnabled(row)"
           >
             {{ row.enabled ? '停用' : '启用' }}
+          </el-button>
+          <el-button
+            v-if="auth.canManage"
+            link
+            type="primary"
+            :loading="testingId === row.id"
+            :disabled="testingId !== null && testingId !== row.id"
+            @click="testTemplate(row)"
+          >
+            测试生成
+          </el-button>
+          <el-button
+            v-if="auth.canManage"
+            link
+            type="danger"
+            :disabled="row.enabled"
+            :title="row.enabled ? '启用中的模板不可删除，请先停用' : ''"
+            @click="removeTemplate(row)"
+          >
+            删除
           </el-button>
         </template>
       </el-table-column>
@@ -248,7 +371,12 @@ onMounted(() => {
       @size-change="search"
     />
 
-    <el-dialog v-model="dialogVisible" :title="isCreate ? '新建模板' : '编辑模板（生成新版本）'" width="720px">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isCreate ? '新建模板' : '编辑模板（生成新版本）'"
+      width="720px"
+      :close-on-click-modal="false"
+    >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="编码" prop="code">
           <el-input v-model="form.code" :disabled="!isCreate || !auth.canManage" placeholder="如 tpo_default" />
@@ -327,6 +455,67 @@ onMounted(() => {
         <el-button type="primary" :loading="saving" :disabled="!auth.canManage" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="defaultDataVisible"
+      title="默认数据编辑（A4 宣传册）"
+      width="720px"
+      :close-on-click-modal="false"
+    >
+      <div v-loading="defaultDataLoading">
+        <div class="ai-config__hint">
+          测试生成使用的系统默认数据，JSON 对象；未保存过时由服务端按首位已通过化妆师资料自动生成。
+        </div>
+        <el-input v-model="defaultDataText" type="textarea" :rows="18" class="ai-templates__json" />
+      </div>
+      <template #footer>
+        <el-button @click="defaultDataVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="defaultDataSaving"
+          :disabled="!auth.canManage || defaultDataLoading"
+          @click="saveDefaultData"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="testDialogVisible"
+      title="测试生成结果"
+      width="720px"
+      :close-on-click-modal="false"
+    >
+      <template v-if="testResult">
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="模板">
+            {{ testResult.templateId }} · {{ testResult.templateVersion }}
+          </el-descriptions-item>
+          <el-descriptions-item label="模型">{{ testResult.model }}</el-descriptions-item>
+          <el-descriptions-item label="标题">{{ testResult.pageTitle }}</el-descriptions-item>
+          <el-descriptions-item label="耗时">{{ testResult.latencyMs }} ms</el-descriptions-item>
+          <el-descriptions-item label="Token">
+            {{ testResult.tokens.totalTokens }}（入 {{ testResult.tokens.promptTokens }} / 出
+            {{ testResult.tokens.completionTokens }}）
+          </el-descriptions-item>
+          <el-descriptions-item label="产物">
+            <el-button link type="primary" @click="openTestFile(testResult.pdf.url)">
+              PDF #{{ testResult.pdf.fileId }}
+            </el-button>
+            <el-button link type="primary" @click="openTestFile(testResult.html.url)">
+              HTML #{{ testResult.html.fileId }}
+            </el-button>
+          </el-descriptions-item>
+        </el-descriptions>
+        <div v-if="testResult.warnings.length" class="ai-templates__warnings">
+          <div v-for="(warning, index) in testResult.warnings" :key="index">· {{ warning }}</div>
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="testDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -356,6 +545,29 @@ onMounted(() => {
     display: flex;
     gap: var(--space-sm);
     margin-bottom: var(--space-md);
+  }
+
+  &__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: var(--space-sm);
+  }
+
+  &__json {
+    margin-top: var(--space-sm);
+
+    :deep(textarea) {
+      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+  }
+
+  &__warnings {
+    margin-top: var(--space-md);
+    color: var(--color-warning, #b45309);
+    font-size: 12px;
+    line-height: 1.7;
   }
 
   &__reference {

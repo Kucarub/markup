@@ -93,6 +93,9 @@ function send(options, retried) {
   } = options
 
   const token = getToken()
+  // 无请求体时不要声明 JSON：wx.request 会把 null 序列化成字面量 "null"，服务端 strict 解析会拒绝
+  const hasJsonBody =
+    String(method).toUpperCase() !== 'GET' && data !== undefined && data !== null
 
   return new Promise((resolve, reject) => {
     if (loading) {
@@ -105,7 +108,7 @@ function send(options, retried) {
       data,
       timeout,
       header: {
-        'content-type': 'application/json',
+        ...(hasJsonBody ? { 'content-type': 'application/json' } : {}),
         ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
         ...header,
       },
@@ -193,7 +196,7 @@ function put(url, data, options) {
 }
 
 function del(url, data, options) {
-  return request({ ...options, url, method: 'DELETE', data })
+  return request({ ...options, url, method: 'DELETE', data: data == null ? undefined : data })
 }
 
 module.exports = {

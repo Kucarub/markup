@@ -591,6 +591,47 @@ export function setAiTemplateEnabled(id: number, enabled: boolean) {
   )
 }
 
+export function deleteAiTemplate(id: number) {
+  return http.delete<{ id: number }>(`/api/admin/ai/templates/${id}`)
+}
+
+export interface AiTemplateDefaultData {
+  scene: AiTemplateItem['scene']
+  data: Record<string, unknown>
+  updatedAt: string
+}
+
+export function fetchAiTemplateDefaultData(scene: AiTemplateItem['scene'] = 'brochure_a4') {
+  return http.get<AiTemplateDefaultData>('/api/admin/ai/templates/default-data', { scene })
+}
+
+export function updateAiTemplateDefaultData(payload: {
+  scene: AiTemplateItem['scene']
+  data: Record<string, unknown>
+}) {
+  return http.put<AiTemplateDefaultData>('/api/admin/ai/templates/default-data', payload)
+}
+
+export interface AiTemplateTestResult {
+  templateId: number
+  templateVersion: string
+  pageTitle: string
+  warnings: string[]
+  model: string
+  tokens: {
+    promptTokens: number
+    completionTokens: number
+    totalTokens: number
+  }
+  latencyMs: number
+  pdf: { fileId: number; url: string }
+  html: { fileId: number; url: string }
+}
+
+export function testAiTemplate(id: number) {
+  return http.post<AiTemplateTestResult>(`/api/admin/ai/templates/${id}/test`, {})
+}
+
 export function fetchAiReferenceFiles() {
   return http.get<AiReferenceFile[]>('/api/admin/ai/reference-files')
 }

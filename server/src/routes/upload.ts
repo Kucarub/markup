@@ -22,6 +22,12 @@ export const fileRouter = Router()
 /** 仅本人或后台可换取敏感文件（身份证/营业执照）的访问签名 */
 const SENSITIVE_SCENES = new Set(['id_card', 'license'])
 
+/** 文本类产物统一补 UTF-8 声明：历史 AI HTML 未存 charset，缺省时浏览器可能按本地编码解码成乱码 */
+function withCharset(mimeType: string): string {
+  if (/^text\/html$/i.test(mimeType)) return 'text/html; charset=utf-8'
+  return mimeType
+}
+
 const signSchema = z.object({
   scene: z.enum([
     'portfolio',
@@ -164,7 +170,7 @@ fileRouter.get(
       throw AppError.notFound('文件不存在')
     }
 
-    res.setHeader('Content-Type', file.mimeType)
+    res.setHeader('Content-Type', withCharset(file.mimeType))
     res.setHeader('Content-Length', String(file.size))
     res.setHeader('Cache-Control', 'private, max-age=300')
     res.send(await readObject(key))

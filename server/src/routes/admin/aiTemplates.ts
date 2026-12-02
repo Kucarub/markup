@@ -1,11 +1,25 @@
 import { Prisma } from '@prisma/client'
 import { Router } from 'express'
 import { z } from 'zod'
+import { env } from '../../config/env'
 import { getPrisma } from '../../lib/prisma'
 import { ADMIN_ALL, ADMIN_MANAGE, requireAdminRole } from '../../middlewares/adminRole'
 import { requireAuth } from '../../middlewares/auth'
+import { getAiRuntimeConfig } from '../../services/ai'
+import { storeAiHtml, storeAiPdf } from '../../services/ai/artifacts'
+import { parseBrochureOutput } from '../../services/ai/brochureOutput'
+import { sanitizeBrochureHtml } from '../../services/ai/htmlSanitizer'
+import { buildImageManifest } from '../../services/ai/imageManifest'
 import { resolvePrePrompt } from '../../services/ai/prePrompt'
-import { GENERATION_SCENES } from '../../services/ai/templates'
+import { loadArtistProfileSnapshot } from '../../services/ai/profileSnapshot'
+import { buildBrochureMessages } from '../../services/ai/promptAssembly'
+import { getTextProvider } from '../../services/ai/providers'
+import {
+  GENERATION_SCENES,
+  resolveTemplateById,
+  type GenerationScene,
+} from '../../services/ai/templates'
+import { renderA4Pdf } from '../../scripts/renderPdf'
 import { buildSignedPath } from '../../services/storage'
 import { asyncHandler } from '../../utils/asyncHandler'
 import { AppError } from '../../utils/errors'
@@ -35,6 +49,40 @@ const updateSchema = z.object({
   prompt: z.string().trim().min(1).max(8000).optional(),
   referenceFileIds: z.array(z.number().int().positive()).max(4).optional(),
 })
+
+const defaultDataQuerySchema = z.object({
+  scene: z.enum(GENERATION_SCENES).default('brochure_a4'),
+})
+
+const defaultDataSchema = z.object({
+  scene: z.enum(GENERATION_SCENES),
+  data: z.record(z.unknown()),
+})
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+async function ensureDefaultData(scene: GenerationScene, userId: number) {
+  const prisma = getPrisma()
+  const existing = await prisma.aiTemplateDefaultData.findUnique({ where: { scene } })
+  if (existing) return existing
+
+  const firstArtist = await prisma.artist.findFirst({
+    where: { status: 'approved' },
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  })
+  return prisma.aiTemplateDefaultData.create({
+    data: {
+      scene,
+      data: firstArtist ? { artistId: firstArtist.id } : {},
+      updatedBy: userId,
+    },
+  })
+}
 
 async function audit(
   req: Express.Request,
@@ -99,6 +147,43 @@ adminAiTemplatesRouter.get(
         url: buildSignedPath('/api/files/raw', row.objectKey),
       })),
     )
+  }),
+)
+
+adminAiTemplatesRouter.get(
+  '/admin/ai/templates/default-data',
+  ...guards,
+  asyncHandler(async (req, res) => {
+    const query = defaultDataQuerySchema.parse(req.query)
+    const row = await ensureDefaultData(query.scene, req.auth!.uid)
+    res.ok({
+      scene: row.scene,
+      data: asRecord(row.data),
+      updatedAt: row.updatedAt,
+    })
+  }),
+)
+
+adminAiTemplatesRouter.put(
+  '/admin/ai/templates/default-data',
+  ...manageGuards,
+  asyncHandler(async (req, res) => {
+    const input = defaultDataSchema.parse(req.body)
+    const prisma = getPrisma()
+    const row = await prisma.aiTemplateDefaultData.upsert({
+      where: { scene: input.scene },
+      create: {
+        scene: input.scene,
+        data: input.data as Prisma.InputJsonValue,
+        updatedBy: req.auth!.uid,
+      },
+      update: {
+        data: input.data as Prisma.InputJsonValue,
+        updatedBy: req.auth!.uid,
+      },
+    })
+    await audit(req, 0, 'update_default', `更新 ${input.scene} 模板测试默认数据`)
+    res.ok({ scene: row.scene, data: asRecord(row.data), updatedAt: row.updatedAt })
   }),
 )
 
@@ -172,6 +257,94 @@ adminAiTemplatesRouter.put(
 )
 
 adminAiTemplatesRouter.post(
+  '/admin/ai/templates/:id/test',
+  ...manageGuards,
+  asyncHandler(async (req, res) => {
+    const id = z.coerce.number().int().positive().parse(req.params.id)
+    const prisma = getPrisma()
+    const template = await prisma.aiTemplate.findUnique({ where: { id } })
+    if (!template) throw AppError.notFound('模板不存在')
+    if (template.scene !== 'brochure_a4') {
+      throw AppError.badRequest('当前仅支持 A4 宣传册模板测试')
+    }
+
+    const defaultRow = await ensureDefaultData('brochure_a4', req.auth!.uid)
+    const input = asRecord(defaultRow.data)
+    const artistId = Number(input.artistId)
+    if (!Number.isInteger(artistId) || artistId <= 0) {
+      throw AppError.badRequest('默认数据缺少有效的 artistId，请先在「默认数据编辑」中填写')
+    }
+    const [profile, imageManifest] = await Promise.all([
+      loadArtistProfileSnapshot({ artistId }),
+      buildImageManifest({ artistId }),
+    ])
+    if (imageManifest.length === 0) {
+      throw AppError.badRequest('默认数据对应的化妆师没有已上线作品图')
+    }
+
+    const runtime = await getAiRuntimeConfig('deepseek')
+    if (!runtime.apiKey) {
+      throw AppError.badRequest('未配置 DeepSeek 密钥，无法测试生成')
+    }
+
+    const resolved = await resolveTemplateById(id, input)
+    const provider = getTextProvider('deepseek')
+    const messages = await buildBrochureMessages({
+      prePrompt: resolved.prePrompt,
+      stylePrompt: resolved.prompt,
+      profile,
+      imageManifest,
+      referenceFileIds: resolved.referenceFileIds,
+      supportsVision: provider.supportsVision,
+    })
+    const started = Date.now()
+    const result = await provider.chat({
+      messages,
+      jsonMode: true,
+      maxTokens: 4096,
+    })
+    const output = parseBrochureOutput(
+      result.content,
+      imageManifest.map((item) => item.fileId),
+    )
+    const safeHtml = sanitizeBrochureHtml({
+      html: output.html,
+      imageManifest,
+      crops: output.crops,
+    })
+    const pdf = await renderA4Pdf({
+      html: safeHtml,
+      pageTitle: output.pageTitle,
+      baseUrl: `http://127.0.0.1:${env.PORT}`,
+      label: 'AI 辅助排版 · 模板测试',
+    })
+    const [pdfFile, htmlFile] = await Promise.all([
+      storeAiPdf(pdf, null),
+      storeAiHtml(safeHtml, null),
+    ])
+
+    await audit(req, id, 'test', `测试生成模板 ${resolved.templateVersion}`)
+    res.ok({
+      templateId: id,
+      templateVersion: resolved.templateVersion,
+      pageTitle: output.pageTitle,
+      warnings: output.warnings,
+      model: result.model,
+      tokens: result.usage,
+      latencyMs: Date.now() - started,
+      pdf: {
+        fileId: pdfFile.id,
+        url: buildSignedPath('/api/files/raw', pdfFile.objectKey),
+      },
+      html: {
+        fileId: htmlFile.id,
+        url: buildSignedPath('/api/files/raw', htmlFile.objectKey),
+      },
+    })
+  }),
+)
+
+adminAiTemplatesRouter.post(
   '/admin/ai/templates/:id/enable',
   ...manageGuards,
   asyncHandler(async (req, res) => {
@@ -202,5 +375,21 @@ adminAiTemplatesRouter.post(
     await getPrisma().aiTemplate.update({ where: { id }, data: { enabled: false } })
     await audit(req, id, 'disable', `停用模板 ${current.code}@${current.version}`)
     res.ok({ id, enabled: false })
+  }),
+)
+
+adminAiTemplatesRouter.delete(
+  '/admin/ai/templates/:id',
+  ...manageGuards,
+  asyncHandler(async (req, res) => {
+    const id = z.coerce.number().int().positive().parse(req.params.id)
+    const current = await getPrisma().aiTemplate.findUnique({ where: { id } })
+    if (!current) throw AppError.notFound('模板不存在')
+    if (current.enabled) {
+      throw AppError.badRequest('启用中的模板不能删除，请先停用')
+    }
+    await getPrisma().aiTemplate.delete({ where: { id } })
+    await audit(req, id, 'delete', `删除模板 ${current.code}@${current.version}`)
+    res.ok({ id })
   }),
 )

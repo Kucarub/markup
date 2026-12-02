@@ -3,6 +3,7 @@ import { env } from '../config/env'
 import { getPrisma } from '../lib/prisma'
 import { redis } from '../lib/redis'
 import { getAiRuntimeConfig } from '../services/ai'
+import { storeAiHtml, storeAiPdf } from '../services/ai/artifacts'
 import { parseBrochureOutput } from '../services/ai/brochureOutput'
 import { sanitizeBrochureHtml } from '../services/ai/htmlSanitizer'
 import type { ImageManifestItem } from '../services/ai/imageManifest'
@@ -10,7 +11,6 @@ import { buildBrochureMessages } from '../services/ai/promptAssembly'
 import { getTextProvider } from '../services/ai/providers'
 import type { ArtistProfileSnapshot } from '../services/ai/profileSnapshot'
 import type { GenerationScene } from '../services/ai/templates'
-import { buildObjectKey, STORAGE_BUCKET, writeObject } from '../services/storage'
 import { renderA4Pdf } from '../scripts/renderPdf'
 
 export const GENERATION_QUEUE = 'ai-generation'
@@ -83,41 +83,6 @@ async function recordUsage(input: {
   })
 }
 
-async function storePdf(bytes: Buffer, userId: number): Promise<number> {
-  const objectKey = buildObjectKey('ai_pdf', 'pdf')
-  await writeObject(objectKey, bytes)
-  const file = await getPrisma().fileObject.create({
-    data: {
-      userId,
-      scene: 'ai_pdf',
-      bucket: STORAGE_BUCKET,
-      objectKey,
-      size: bytes.length,
-      mimeType: 'application/pdf',
-      status: 'uploaded',
-    },
-  })
-  return file.id
-}
-
-async function storeHtml(html: string, userId: number): Promise<number> {
-  const bytes = Buffer.from(html, 'utf8')
-  const objectKey = buildObjectKey('ai_html', 'html')
-  await writeObject(objectKey, bytes)
-  const file = await getPrisma().fileObject.create({
-    data: {
-      userId,
-      scene: 'ai_html',
-      bucket: STORAGE_BUCKET,
-      objectKey,
-      size: bytes.length,
-      mimeType: 'text/html',
-      status: 'uploaded',
-    },
-  })
-  return file.id
-}
-
 /** A4 宣传册主链路：文本模型排版 HTML → 白名单清洗 → 单页 PDF → 落库。 */
 export async function processA4Generation(
   data: GenerationJobData,
@@ -156,7 +121,7 @@ export async function processA4Generation(
   const result = await provider.chat({
     messages,
     jsonMode: true,
-    maxTokens: 2048,
+    maxTokens: 4096,
   })
   const output = parseBrochureOutput(
     result.content,
@@ -190,15 +155,15 @@ export async function processA4Generation(
     baseUrl: `http://127.0.0.1:${env.PORT}`,
     label: 'AI 辅助排版',
   })
-  const pdfFileId = await storePdf(pdf, data.userId)
-  const htmlFileId = await storeHtml(safeHtml, data.userId)
+  const pdfFile = await storeAiPdf(pdf, data.userId)
+  const htmlFile = await storeAiHtml(safeHtml, data.userId)
 
   await prisma.aiGenerationTask.update({
     where: { id: data.taskId },
     data: {
       status: 'succeeded',
       step: 'done',
-      resultFileIds: [pdfFileId, htmlFileId],
+      resultFileIds: [pdfFile.id, htmlFile.id],
       tokens: result.usage.totalTokens,
       latencyMs: Date.now() - started,
       error: null,

@@ -82,6 +82,29 @@ function parseReferenceFileIds(raw: unknown): Array<string | number> {
   )
 }
 
+function toResolvedTemplate(
+  template: {
+    id: number
+    code: string
+    version: number
+    prePrompt: string
+    prompt: string
+    referenceFileIds: unknown
+  },
+  input: Record<string, unknown>,
+): ResolvedTemplate {
+  return {
+    templateId: template.id,
+    code: template.code,
+    version: template.version,
+    templateVersion: `${template.code}@${template.version}`,
+    prePrompt: resolvePrePrompt(template.prePrompt),
+    prompt: renderPrompt(template.prompt, input),
+    referenceFileIds: parseReferenceFileIds(template.referenceFileIds),
+    snapshot: sanitizeValue(input) as Record<string, unknown>,
+  }
+}
+
 /** 按 scene 取启用模板的最高版本，生成 system prompt 与脱敏输入快照。 */
 export async function resolveTemplate(
   scene: GenerationScene,
@@ -94,15 +117,17 @@ export async function resolveTemplate(
   if (!template) {
     throw AppError.notFound(`场景 ${scene} 没有启用的模板`)
   }
+  return toResolvedTemplate(template, input)
+}
 
-  return {
-    templateId: template.id,
-    code: template.code,
-    version: template.version,
-    templateVersion: `${template.code}@${template.version}`,
-    prePrompt: resolvePrePrompt(template.prePrompt),
-    prompt: renderPrompt(template.prompt, input),
-    referenceFileIds: parseReferenceFileIds(template.referenceFileIds),
-    snapshot: sanitizeValue(input) as Record<string, unknown>,
+/** 后台测试指定模板版本：不受启用状态限制。 */
+export async function resolveTemplateById(
+  templateId: number,
+  input: Record<string, unknown>,
+): Promise<ResolvedTemplate> {
+  const template = await getPrisma().aiTemplate.findUnique({ where: { id: templateId } })
+  if (!template) {
+    throw AppError.notFound('模板不存在')
   }
+  return toResolvedTemplate(template, input)
 }

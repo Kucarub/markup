@@ -37,6 +37,14 @@ function stripMarkdownFence(raw: string): string {
     .trim()
 }
 
+/** 模型偶尔会在 JSON 前后夹带说明文字；取首个 { 到最后一个 } 作为兜底。 */
+function extractJsonObject(raw: string): string {
+  const text = stripMarkdownFence(raw)
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text
+}
+
 /** 解析文本模型输出；HTML 内容安全由后续 htmlSanitizer 负责。 */
 export function parseBrochureOutput(
   raw: string,
@@ -46,7 +54,17 @@ export function parseBrochureOutput(
   try {
     parsed = JSON.parse(stripMarkdownFence(raw))
   } catch {
-    throw AppError.badRequest('模型输出不是合法 JSON，无法生成 A4 宣传册')
+    try {
+      parsed = JSON.parse(extractJsonObject(raw))
+    } catch {
+      const trimmed = raw.trim()
+      // 只记录长度与截断特征，不把含个人资料的模型输出写进日志
+      const looksTruncated = trimmed.startsWith('{') && !trimmed.endsWith('}')
+      console.warn(`[ai] brochure JSON parse failed: length=${raw.length}, looksTruncated=${looksTruncated}`)
+      throw AppError.badRequest(
+        `模型输出不是合法 JSON，无法生成 A4 宣传册${looksTruncated ? '（疑似输出被截断）' : ''}`,
+      )
+    }
   }
 
   const result = outputSchema.safeParse(parsed)

@@ -398,6 +398,16 @@ model AiTemplate {
   @@map("ai_template")
 }
 
+/// 模板测试用系统默认数据：按 scene 保存一份 JSON，测试生成只读这里
+model AiTemplateDefaultData {
+  scene     String   @id @db.VarChar(32)
+  data      Json
+  updatedBy Int?     @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_template_default_data")
+}
+
 /// 生成任务：业务侧持久化状态、输入快照与产物引用，不保存外链 URL
 model AiGenerationTask {
   id              Int       @id @default(autoincrement())

@@ -25,7 +25,11 @@ const ALLOWED_STYLE_PROPERTIES = new Set([
   'border-color', 'border-style', 'border-width', 'border-radius', 'box-shadow',
   'box-sizing', 'overflow', 'list-style-type', 'aspect-ratio', 'z-index',
   'object-fit', 'object-position',
-  'align-self', 'justify-self', 'grid-template-columns', 'grid-column', 'grid-row',
+  'align-self', 'justify-self', 'place-items', 'place-content', 'place-self',
+  'grid-template-columns', 'grid-template-rows', 'grid-template-areas',
+  'grid-auto-flow', 'grid-auto-columns', 'grid-auto-rows',
+  'grid-column', 'grid-row', 'grid-column-start', 'grid-column-end',
+  'grid-row-start', 'grid-row-end', 'grid-area',
 ])
 const FORBIDDEN_STYLE_VALUE = /(url\s*\(|expression\s*\(|javascript\s*:|@import|behavior\s*:|-moz-binding|[<>{}])/i
 

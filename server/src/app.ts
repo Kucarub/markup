@@ -26,8 +26,14 @@ export function createApp() {
   )
   // attachResponse 必须早于 body 解析：JSON 解析失败时也要有 res.fail
   app.use(attachResponse)
-  app.use(express.json({ limit: '1mb' }))
+  // 小程序 wx.request 给 DELETE 也会带 content-type: json 且 body 为 "null"；strict 模式会判为非法 JSON。
+  // 放开 strict 后统一把非对象请求体归一成 {}，各路由仍由 zod 校验字段。
+  app.use(express.json({ limit: '1mb', strict: false }))
   app.use(express.urlencoded({ extended: true }))
+  app.use((req, _res, next) => {
+    if (req.body === null || typeof req.body !== 'object') req.body = {}
+    next()
+  })
 
   app.use(requestLogger)
 
