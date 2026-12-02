@@ -1,10 +1,12 @@
 import { claudeProvider } from './claude'
 import { deepSeekProvider } from './deepseek'
 import { openAiProvider, tongyiProvider } from './openaiCompatible'
+import { zhipuProvider } from './zhipu'
 import { TextProviderError, type TextProvider } from './types'
 
 const registry = new Map<string, TextProvider>([
   [deepSeekProvider.name, deepSeekProvider],
+  [zhipuProvider.name, zhipuProvider],
   [openAiProvider.name, openAiProvider],
   [tongyiProvider.name, tongyiProvider],
   [claudeProvider.name, claudeProvider],
@@ -30,6 +32,7 @@ export function listTextProviders(): string[] {
 export { claudeProvider } from './claude'
 export { buildClaudeHeaders, buildClaudeRequest } from './claude'
 export { deepSeekProvider } from './deepseek'
+export { zhipuProvider } from './zhipu'
 export {
   createOpenAiCompatibleProvider,
   openAiProvider,

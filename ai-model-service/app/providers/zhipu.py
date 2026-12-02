@@ -16,6 +16,13 @@ from .base import BaseProvider, ChatResult, GeneratedImage, ImageResult, UsageDa
 
 _MAX_IMAGE_BYTES = 25 * 1024 * 1024
 _MAX_RETRY_DELAY_SECONDS = 30.0
+# 上游把「余额/资源包耗尽」也返回 429，这类错误重试无意义，需单独识别给出可操作提示
+_BALANCE_HINTS = (
+    "insufficient balance",
+    "no resource package",
+    "insufficient_quota",
+    "recharge",
+)
 
 
 def _parse_usage(raw: Any) -> UsageData:
@@ -61,6 +68,11 @@ class ZhipuProvider(BaseProvider):
         }
 
     @staticmethod
+    def _is_balance_error(message: str) -> bool:
+        text = message.lower()
+        return any(hint in text for hint in _BALANCE_HINTS)
+
+    @staticmethod
     def _upstream_message(response: httpx.Response) -> str:
         message = ""
         try:
@@ -86,6 +98,14 @@ class ZhipuProvider(BaseProvider):
         if status in (401, 403):
             return AppError(500, "50000", "上游凭证无效或权限不足", details=details)
         if status == 429:
+            if self._is_balance_error(message):
+                details["upstream_balance"] = True
+                return AppError(
+                    429,
+                    "42900",
+                    "上游账户余额不足或无可用资源包，请充值后重试",
+                    details=details,
+                )
             return AppError(
                 429,
                 "42900",
@@ -135,7 +155,13 @@ class ZhipuProvider(BaseProvider):
                     return data
 
                 error = self._map_upstream_error(response)
-                retryable = response.status_code == 429 or 500 <= response.status_code < 600
+                # 余额/资源包耗尽同样是 429，但重试不会成功，直接抛给调用方
+                balance_exhausted = bool(
+                    isinstance(error.details, dict) and error.details.get("upstream_balance")
+                )
+                retryable = (
+                    response.status_code == 429 and not balance_exhausted
+                ) or 500 <= response.status_code < 600
                 if not retryable or attempt >= self.settings.max_retries:
                     raise error
                 last_error = error

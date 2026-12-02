@@ -14,6 +14,7 @@ import {
   uploadAiReference,
   type AiReferenceFile,
   type AiTemplateItem,
+  type AiTemplateProvider,
   type AiTemplateTestResult,
 } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -46,6 +47,7 @@ const form = reactive({
   code: '',
   scene: 'brochure_a4' as AiTemplateItem['scene'],
   name: '',
+  provider: 'deepseek' as AiTemplateProvider,
   prePrompt: '',
   prompt: '',
   referenceFileIds: [] as number[],
@@ -53,6 +55,14 @@ const form = reactive({
 })
 
 const SCENE_OPTIONS = [{ value: 'brochure_a4', label: 'A4 宣传册' }]
+const PROVIDER_OPTIONS: Array<{ value: AiTemplateProvider; label: string }> = [
+  { value: 'deepseek', label: 'DeepSeek（文本，不支持参考图）' },
+  { value: 'zhipu', label: '智谱 glm-4.6v（视觉，可用参考图）' },
+]
+
+function providerLabel(provider: AiTemplateProvider) {
+  return provider === 'zhipu' ? '智谱视觉' : 'DeepSeek'
+}
 
 const rules = {
   code: [{ required: true, message: '请输入模板编码', trigger: 'blur' }],
@@ -112,6 +122,7 @@ function openCreate() {
     code: '',
     scene: 'brochure_a4',
     name: '',
+    provider: 'deepseek',
     prePrompt: '',
     prompt: '',
     referenceFileIds: [],
@@ -127,6 +138,7 @@ function openEdit(row: AiTemplateItem) {
     code: row.code,
     scene: row.scene,
     name: row.name,
+    provider: row.provider || 'deepseek',
     prePrompt: row.prePrompt || '',
     prompt: row.prompt,
     referenceFileIds: fileIds(row.referenceFileIds),
@@ -146,6 +158,7 @@ async function save() {
         code: form.code.trim(),
         scene: form.scene,
         name: form.name.trim(),
+        provider: form.provider,
         prePrompt: form.prePrompt.trim(),
         prompt: form.prompt.trim(),
         referenceFileIds: form.referenceFileIds,
@@ -155,11 +168,12 @@ async function save() {
     } else if (currentId.value) {
       await updateAiTemplate(currentId.value, {
         name: form.name.trim(),
+        provider: form.provider,
         prePrompt: form.prePrompt.trim(),
         prompt: form.prompt.trim(),
         referenceFileIds: form.referenceFileIds,
       })
-      ElMessage.success('已生成新版本，需手动启用后生效')
+      ElMessage.success('模板已修改并立即生效')
     }
     dialogVisible.value = false
     await load()
@@ -288,7 +302,7 @@ onBeforeUnmount(() => {
     <div class="ai-templates__head">
       <div>
         <h2>AI 模板管理</h2>
-        <p>编辑会生成新版本；同一场景只启用一个版本，历史任务仍按原版本追溯。</p>
+        <p>编辑会直接修改当前模板并立即生效；同一场景可同时启用多个模板，小程序生成时由用户选择风格。</p>
       </div>
       <div class="ai-templates__actions">
         <el-button v-if="auth.canManage" @click="openDefaultData">默认数据编辑</el-button>
@@ -314,6 +328,13 @@ onBeforeUnmount(() => {
       <el-table-column prop="name" label="名称" width="160" />
       <el-table-column label="场景" width="130">
         <template #default="{ row }">{{ sceneLabel(row.scene) }}</template>
+      </el-table-column>
+      <el-table-column label="模型" width="120">
+        <template #default="{ row }">
+          <el-tag :type="row.provider === 'zhipu' ? 'success' : 'info'" effect="plain">
+            {{ providerLabel(row.provider) }}
+          </el-tag>
+        </template>
       </el-table-column>
       <el-table-column label="版本" width="110">
         <template #default="{ row }">{{ row.code }}@{{ row.version }}</template>
@@ -373,7 +394,7 @@ onBeforeUnmount(() => {
 
     <el-dialog
       v-model="dialogVisible"
-      :title="isCreate ? '新建模板' : '编辑模板（生成新版本）'"
+      :title="isCreate ? '新建模板' : '编辑模板'"
       width="720px"
       :close-on-click-modal="false"
     >
@@ -388,6 +409,17 @@ onBeforeUnmount(() => {
         </el-form-item>
         <el-form-item label="名称" prop="name">
           <el-input v-model="form.name" :disabled="!auth.canManage" />
+        </el-form-item>
+        <el-form-item label="模型">
+          <el-select v-model="form.provider" :disabled="!auth.canManage" style="width: 100%">
+            <el-option
+              v-for="item in PROVIDER_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <div class="ai-config__hint">使用参考图时必须选智谱视觉模型；DeepSeek 不支持参考图。</div>
         </el-form-item>
         <el-form-item label="前置提示词" prop="prePrompt">
           <el-input
@@ -408,7 +440,10 @@ onBeforeUnmount(() => {
           />
         </el-form-item>
         <el-form-item label="参考图">
-          <div class="ai-config__hint">参考图选填；仅支持视觉输入的模型可使用，DeepSeek 请留空。</div>
+          <div class="ai-config__hint">
+            参考图选填；使用参考图时请在上方“模型”中选择智谱视觉模型 glm-4.6v，DeepSeek
+            不支持参考图。
+          </div>
           <div class="ai-templates__reference">
             <el-select
               v-model="form.referenceFileIds"

@@ -87,6 +87,13 @@ Page({
     counts: { image: 0, video: 0, minImages: 6 },
     belowThreshold: false,
     generatingBrochure: false,
+    templateModalVisible: false,
+    templateOptions: [],
+    selectedTemplateId: null,
+    remark: '',
+    showRemark: false,
+    userPoints: 0,
+    aiPointCost: 100,
   },
 
   onShow() {
@@ -197,7 +204,7 @@ Page({
     wx.navigateTo({ url: '/pages/artist/portfolio/edit/index' })
   },
 
-  /** AI 生成宣传册文案：资料留在服务端组装提示词，密钥不下发到小程序 */
+  /** AI 生成 A4 宣传册：先选风格模板，可填写低优先级备注 */
   async onGenerateBrochure() {
     if (this.data.generatingBrochure) return
     if (!this.data.artistId) {
@@ -205,43 +212,114 @@ Page({
       return
     }
 
-    this.setData({ generatingBrochure: true })
-    wx.showLoading({ title: 'AI 生成中', mask: true })
+    wx.showLoading({ title: '加载模板中', mask: true })
     try {
-      const profile = await request.get('/api/artist/me', null, { showError: false })
-      const result = await request.post(
-        '/api/ai/chat',
+      const [templates, points] = await Promise.all([
+        request.get('/api/ai/templates', null, { showError: false }),
+        request.get('/api/points/me', null, { showError: false }).catch(() => null),
+      ])
+      if (!Array.isArray(templates) || templates.length === 0) {
+        wx.showToast({ title: '暂无可用的宣传册模板', icon: 'none' })
+        return
+      }
+      this.setData({
+        templateOptions: templates,
+        selectedTemplateId: templates[0].id,
+        remark: '',
+        showRemark: false,
+        userPoints: points && typeof points.points === 'number' ? points.points : 0,
+        templateModalVisible: true,
+      })
+    } catch (error) {
+      wx.showToast({ title: (error && error.message) || '加载模板失败', icon: 'none' })
+    } finally {
+      wx.hideLoading()
+    }
+  },
+
+  onTemplateSelect(event) {
+    this.setData({ selectedTemplateId: Number(event.currentTarget.dataset.id) })
+  },
+
+  onToggleRemark() {
+    this.setData({ showRemark: !this.data.showRemark })
+  },
+
+  onRemarkInput(event) {
+    this.setData({ remark: event.detail.value || '' })
+  },
+
+  onCloseTemplateModal() {
+    if (this.data.generatingBrochure) return
+    this.setData({ templateModalVisible: false })
+  },
+
+  async onConfirmGenerate() {
+    if (this.data.generatingBrochure) return
+    const templateId = this.data.selectedTemplateId
+    if (!templateId) return
+    if (this.data.userPoints < this.data.aiPointCost) {
+      wx.showToast({ title: `积分不足，生成需要 ${this.data.aiPointCost} 积分`, icon: 'none' })
+      return
+    }
+
+    this.setData({ generatingBrochure: true, templateModalVisible: false })
+    wx.showLoading({ title: '正在生成 PDF', mask: true })
+    try {
+      const idempotencyKey = `a4-${Date.now()}-${Math.floor(Math.random() * 1000000)}`
+      const task = await request.post(
+        '/api/ai/generate',
         {
-          scene: 'portfolio_copy',
-          prompt: buildBrochurePrompt(profile || {}, this._allList || []),
-          jsonMode: true,
-          maxTokens: 512,
+          scene: 'brochure_a4',
+          input: {
+            artistId: this.data.artistId,
+            templateId,
+            remark: this.data.remark.trim(),
+          },
+          idempotencyKey,
         },
         { showError: false, timeout: 60000 },
       )
-      const brochure = extractBrochure(result && result.content)
-      this._brochure = brochure
+      this.setData({ userPoints: this.data.userPoints - this.data.aiPointCost })
+      const result = await this.pollA4Task(task.id)
       wx.hideLoading()
 
-      const tags = brochure.tags.length ? `\n风格：${brochure.tags.join(' / ')}` : ''
-      wx.showModal({
-        title: brochure.title || '宣传册文案',
-        content: `${brochure.intro || '暂未生成简介'}${tags}`,
-        confirmText: '复制文案',
-        cancelText: '关闭',
-        success: (res) => {
-          if (res.confirm) this.copyBrochure()
-        },
-      })
+      const pdf = (result.resultUrls || []).find((item) => item.mimeType === 'application/pdf')
+      if (!pdf) {
+        wx.showToast({ title: '生成完成但未找到 PDF', icon: 'none' })
+        return
+      }
+      const filePath = await this.downloadA4Pdf(pdf.url)
+      wx.openDocument({ filePath, fileType: 'pdf', showMenu: true })
     } catch (error) {
       wx.hideLoading()
-      wx.showToast({
-        title: (error && error.message) || '生成失败，请稍后重试',
-        icon: 'none',
-      })
+      wx.showToast({ title: (error && error.message) || '生成失败，请稍后重试', icon: 'none' })
     } finally {
       this.setData({ generatingBrochure: false })
     }
+  },
+
+  async pollA4Task(taskId) {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const task = await request.get(`/api/ai/tasks/${taskId}`, null, { showError: false })
+      if (task.status === 'succeeded') return task
+      if (task.status === 'failed') throw new Error(task.error || '生成失败')
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+    }
+    throw new Error('生成超时，请稍后在后台任务中查看')
+  },
+
+  downloadA4Pdf(url) {
+    return new Promise((resolve, reject) => {
+      wx.downloadFile({
+        url: absoluteUrl(url),
+        success: (res) =>
+          res.statusCode === 200
+            ? resolve(res.tempFilePath)
+            : reject(new Error('PDF 下载失败')),
+        fail: () => reject(new Error('PDF 下载失败')),
+      })
+    })
   },
 
   copyBrochure() {

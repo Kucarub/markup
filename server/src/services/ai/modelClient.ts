@@ -17,6 +17,9 @@ export interface ModelChatInput {
   maxTokens?: number
   user?: string
   traceId?: string
+  /** 覆盖环境变量中的模型服务地址 / 凭据，用于按 ai_config 选择 provider。 */
+  apiKey?: string
+  baseURL?: string
 }
 
 export interface ModelChatResult {
@@ -95,8 +98,9 @@ async function requestJson<T>(
   path: string,
   body: Record<string, unknown>,
   traceId?: string,
+  override?: { apiKey?: string; baseURL?: string },
 ): Promise<T> {
-  const apiKey = env.AI_MODEL_API_KEY
+  const apiKey = override?.apiKey || env.AI_MODEL_API_KEY
   if (!apiKey) {
     throw new ModelClientError({
       message: 'AI_MODEL_API_KEY 未配置，无法调用 Python 模型服务',
@@ -104,7 +108,7 @@ async function requestJson<T>(
     })
   }
 
-  const url = `${env.AI_MODEL_BASE_URL.replace(/\/$/, '')}${path}`
+  const url = `${(override?.baseURL || env.AI_MODEL_BASE_URL).replace(/\/$/, '')}${path}`
   let lastError: ModelClientError | undefined
 
   for (let attempt = 0; attempt <= env.AI_MODEL_MAX_RETRIES; attempt += 1) {
@@ -183,6 +187,7 @@ export async function modelChat(input: ModelChatInput): Promise<ModelChatResult>
       ...(input.user ? { user: input.user } : {}),
     },
     input.traceId,
+    { apiKey: input.apiKey, baseURL: input.baseURL },
   )
 
   const content = payload.choices?.[0]?.message?.content

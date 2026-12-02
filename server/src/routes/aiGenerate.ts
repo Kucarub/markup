@@ -5,6 +5,8 @@ import { getPrisma } from '../lib/prisma'
 import { requireAuth } from '../middlewares/auth'
 import { buildImageManifest } from '../services/ai/imageManifest'
 import { loadArtistProfileSnapshot } from '../services/ai/profileSnapshot'
+import { chargeAiBrochurePoints, refundAiBrochurePoints } from '../services/points'
+import { buildSignedPath } from '../services/storage'
 import {
   GENERATION_SCENES,
   resolveTemplate,
@@ -28,6 +30,25 @@ const listSchema = z.object({
 
 const taskIdSchema = z.coerce.number().int().positive()
 
+/** 小程序选择风格用：只返回 A4 场景已启用的模板，不暴露提示词和参考图配置。 */
+aiGenerateRouter.get(
+  '/ai/templates',
+  requireAuth('artist', 'customer', 'guest'),
+  asyncHandler(async (_req, res) => {
+    const templates = await getPrisma().aiTemplate.findMany({
+      where: { scene: 'brochure_a4', enabled: true },
+      orderBy: [{ code: 'asc' }, { version: 'desc' }],
+      select: { id: true, code: true, name: true, version: true, provider: true },
+    })
+    res.ok(
+      templates.map((item) => ({
+        ...item,
+        label: `${item.name}@${item.version}`,
+      })),
+    )
+  }),
+)
+
 aiGenerateRouter.post(
   '/ai/generate',
   requireAuth('artist', 'customer', 'guest'),
@@ -47,6 +68,13 @@ aiGenerateRouter.post(
     if (existing) {
       res.ok(existing)
       return
+    }
+
+    const remark = input.input.remark
+    if (remark !== undefined && remark !== null) {
+      if (typeof remark !== 'string') throw AppError.badRequest('备注必须是文字')
+      if (remark.trim().length > 500) throw AppError.badRequest('备注最多 500 字')
+      input.input.remark = remark.trim()
     }
 
     const isA4 = input.scene === 'brochure_a4'
@@ -70,17 +98,22 @@ aiGenerateRouter.post(
         }
       : resolved.snapshot
 
-    const task = await prisma.aiGenerationTask.create({
-      data: {
-        userId,
-        scene: input.scene,
-        templateVersion: resolved.templateVersion,
-        idempotencyKey: input.idempotencyKey,
-        inputSnapshot: snapshot as Prisma.InputJsonValue,
-        status: 'queued',
-        step: isA4 ? 'profile' : 'vision',
-        traceId: req.traceId,
-      },
+    const task = await prisma.$transaction(async (tx) => {
+      if (isA4) {
+        await chargeAiBrochurePoints(tx, userId, resolved.templateVersion)
+      }
+      return tx.aiGenerationTask.create({
+        data: {
+          userId,
+          scene: input.scene,
+          templateVersion: resolved.templateVersion,
+          idempotencyKey: input.idempotencyKey,
+          inputSnapshot: snapshot as Prisma.InputJsonValue,
+          status: 'queued',
+          step: isA4 ? 'profile' : 'vision',
+          traceId: req.traceId,
+        },
+      })
     })
 
     try {
@@ -89,7 +122,9 @@ aiGenerateRouter.post(
         userId,
         scene: input.scene,
         templateVersion: resolved.templateVersion,
+        provider: resolved.provider,
         prompt: resolved.prompt,
+        remark: typeof input.input.remark === 'string' ? input.input.remark : undefined,
         referenceFileIds: resolved.referenceFileIds,
         prePrompt: resolved.prePrompt,
         profile,
@@ -103,6 +138,9 @@ aiGenerateRouter.post(
         where: { id: task.id },
         data: { status: 'failed', error: message },
       })
+      if (isA4) {
+        await refundAiBrochurePoints(userId, resolved.templateVersion)
+      }
       throw AppError.internalError(message)
     }
 
@@ -119,7 +157,24 @@ aiGenerateRouter.get(
       where: { id, userId: req.auth!.uid },
     })
     if (!task) throw AppError.notFound('生成任务不存在')
-    res.ok(task)
+
+    const fileIds = Array.isArray(task.resultFileIds)
+      ? task.resultFileIds.filter((id): id is number => typeof id === 'number')
+      : []
+    const files = fileIds.length
+      ? await getPrisma().fileObject.findMany({
+          where: { id: { in: fileIds } },
+          select: { id: true, objectKey: true, mimeType: true },
+        })
+      : []
+    const byId = new Map(files.map((file) => [file.id, file]))
+    const resultUrls = fileIds.flatMap((id) => {
+      const file = byId.get(id)
+      return file
+        ? [{ fileId: id, mimeType: file.mimeType, url: buildSignedPath('/api/files/raw', file.objectKey) }]
+        : []
+    })
+    res.ok({ ...task, resultUrls })
   }),
 )
 

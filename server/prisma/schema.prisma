@@ -386,6 +386,8 @@ model AiTemplate {
   scene            String   @db.VarChar(32)
   name             String   @db.VarChar(64)
   version          Int
+  /// A4 生成使用的模型 provider；配置参考图时应选 zhipu（视觉模型）
+  provider         String   @db.VarChar(16) @default("deepseek")
   prePrompt        String   @map("pre_prompt") @db.Text
   prompt           String   @db.Text
   referenceFileIds Json     @map("reference_file_ids")

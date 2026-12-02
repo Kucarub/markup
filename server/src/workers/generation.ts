@@ -10,7 +10,7 @@ import type { ImageManifestItem } from '../services/ai/imageManifest'
 import { buildBrochureMessages } from '../services/ai/promptAssembly'
 import { getTextProvider } from '../services/ai/providers'
 import type { ArtistProfileSnapshot } from '../services/ai/profileSnapshot'
-import type { GenerationScene } from '../services/ai/templates'
+import type { BrochureProvider, GenerationScene } from '../services/ai/templates'
 import { renderA4Pdf } from '../scripts/renderPdf'
 
 export const GENERATION_QUEUE = 'ai-generation'
@@ -21,7 +21,9 @@ export interface GenerationJobData {
   userId: number
   scene: GenerationScene
   templateVersion: string
+  provider?: BrochureProvider
   prompt: string
+  remark?: string
   referenceFileIds: Array<string | number>
   prePrompt?: string
   profile?: ArtistProfileSnapshot
@@ -93,9 +95,15 @@ export async function processA4Generation(
     throw new Error('A4 生成任务缺少资料快照或图片清单')
   }
 
-  const runtime = await getAiRuntimeConfig('deepseek')
+  const providerName = data.provider ?? 'deepseek'
+  if (providerName === 'deepseek' && data.referenceFileIds.length > 0) {
+    throw new Error('模板使用 DeepSeek 且配置了参考图：请改用智谱视觉模型或清空参考图')
+  }
+  const runtime = await getAiRuntimeConfig(providerName)
   if (!runtime.apiKey) {
-    throw new Error('未配置文本模型密钥，请在后台「AI 模型配置」中配置 DeepSeek')
+    throw new Error(
+      `未配置 ${providerName === 'zhipu' ? '智谱视觉模型' : 'DeepSeek'} 密钥，请在后台「AI 模型配置」中配置`,
+    )
   }
 
   await prisma.aiGenerationTask.update({
@@ -104,15 +112,16 @@ export async function processA4Generation(
       status: 'running',
       step: 'html',
       error: null,
-      provider: 'deepseek',
+      provider: providerName,
       model: runtime.model,
     },
   })
 
-  const provider = getTextProvider('deepseek')
+  const provider = getTextProvider(providerName)
   const messages = await buildBrochureMessages({
     prePrompt: data.prePrompt ?? '',
     stylePrompt: data.prompt,
+    remark: data.remark,
     profile: data.profile,
     imageManifest: data.imageManifest,
     referenceFileIds: data.referenceFileIds,

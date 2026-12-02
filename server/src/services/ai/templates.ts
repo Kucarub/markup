@@ -5,11 +5,21 @@ import { resolvePrePrompt } from './prePrompt'
 export const GENERATION_SCENES = ['brochure_a4'] as const
 export type GenerationScene = (typeof GENERATION_SCENES)[number]
 
+/** A4 场景仅开放两个已接通真实调用的 provider；其余骨架不允许写入模板。 */
+export const BROCHURE_PROVIDERS = ['deepseek', 'zhipu'] as const
+export type BrochureProvider = (typeof BROCHURE_PROVIDERS)[number]
+
+export function parseBrochureProvider(value: unknown): BrochureProvider {
+  if (value === 'deepseek' || value === 'zhipu') return value
+  throw AppError.badRequest(`模板模型的 provider 不合法：${String(value)}`)
+}
+
 export interface ResolvedTemplate {
   templateId: number
   code: string
   version: number
   templateVersion: string
+  provider: BrochureProvider
   prePrompt: string
   prompt: string
   referenceFileIds: Array<string | number>
@@ -87,6 +97,7 @@ function toResolvedTemplate(
     id: number
     code: string
     version: number
+    provider: string
     prePrompt: string
     prompt: string
     referenceFileIds: unknown
@@ -98,6 +109,7 @@ function toResolvedTemplate(
     code: template.code,
     version: template.version,
     templateVersion: `${template.code}@${template.version}`,
+    provider: parseBrochureProvider(template.provider),
     prePrompt: resolvePrePrompt(template.prePrompt),
     prompt: renderPrompt(template.prompt, input),
     referenceFileIds: parseReferenceFileIds(template.referenceFileIds),
@@ -105,12 +117,28 @@ function toResolvedTemplate(
   }
 }
 
-/** 按 scene 取启用模板的最高版本，生成 system prompt 与脱敏输入快照。 */
+/** 按 scene 取模板：优先使用调用方指定的启用模板，否则回退到最高版本。 */
 export async function resolveTemplate(
   scene: GenerationScene,
   input: Record<string, unknown>,
 ): Promise<ResolvedTemplate> {
-  const template = await getPrisma().aiTemplate.findFirst({
+  const prisma = getPrisma()
+  const rawId = input.templateId
+  if (rawId !== undefined && rawId !== null && rawId !== '') {
+    const templateId = Number(rawId)
+    if (!Number.isInteger(templateId) || templateId <= 0) {
+      throw AppError.badRequest('模板 ID 不合法')
+    }
+    const template = await prisma.aiTemplate.findFirst({
+      where: { id: templateId, scene, enabled: true },
+    })
+    if (!template) {
+      throw AppError.notFound('所选模板不存在、未启用或场景不匹配')
+    }
+    return toResolvedTemplate(template, input)
+  }
+
+  const template = await prisma.aiTemplate.findFirst({
     where: { scene, enabled: true },
     orderBy: { version: 'desc' },
   })

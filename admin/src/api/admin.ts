@@ -517,12 +517,15 @@ export interface AiPageResult<T> {
   pageSize: number
 }
 
+export type AiTemplateProvider = 'deepseek' | 'zhipu'
+
 export interface AiTemplateItem {
   id: number
   code: string
   scene: 'brochure_a4'
   name: string
   version: number
+  provider: AiTemplateProvider
   prePrompt: string
   prompt: string
   referenceFileIds: unknown
@@ -535,6 +538,7 @@ export interface AiTemplatePayload {
   code: string
   scene: AiTemplateItem['scene']
   name: string
+  provider?: AiTemplateProvider
   prePrompt?: string
   prompt: string
   referenceFileIds: number[]

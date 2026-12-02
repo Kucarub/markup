@@ -15,7 +15,9 @@ import { loadArtistProfileSnapshot } from '../../services/ai/profileSnapshot'
 import { buildBrochureMessages } from '../../services/ai/promptAssembly'
 import { getTextProvider } from '../../services/ai/providers'
 import {
+  BROCHURE_PROVIDERS,
   GENERATION_SCENES,
+  parseBrochureProvider,
   resolveTemplateById,
   type GenerationScene,
 } from '../../services/ai/templates'
@@ -37,6 +39,7 @@ const createSchema = z.object({
   code: z.string().trim().min(1).max(64),
   scene: z.enum(GENERATION_SCENES),
   name: z.string().trim().min(1).max(64),
+  provider: z.enum(BROCHURE_PROVIDERS).default('deepseek'),
   prePrompt: z.string().trim().max(12000).optional(),
   prompt: z.string().trim().min(1).max(8000),
   referenceFileIds: z.array(z.number().int().positive()).max(4).default([]),
@@ -45,6 +48,7 @@ const createSchema = z.object({
 
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(64).optional(),
+  provider: z.enum(BROCHURE_PROVIDERS).optional(),
   prePrompt: z.string().trim().max(12000).optional(),
   prompt: z.string().trim().min(1).max(8000).optional(),
   referenceFileIds: z.array(z.number().int().positive()).max(4).optional(),
@@ -199,25 +203,18 @@ adminAiTemplatesRouter.post(
     })
     const version = (latest?.version ?? 0) + 1
 
-    const template = await prisma.$transaction(async (tx) => {
-      if (input.enabled) {
-        await tx.aiTemplate.updateMany({
-          where: { scene: input.scene, enabled: true },
-          data: { enabled: false },
-        })
-      }
-      return tx.aiTemplate.create({
-        data: {
-          code: input.code,
-          scene: input.scene,
-          name: input.name,
-          version,
-          prePrompt: resolvePrePrompt(input.prePrompt),
-          prompt: input.prompt,
-          referenceFileIds: input.referenceFileIds,
-          enabled: input.enabled,
-        },
-      })
+    const template = await prisma.aiTemplate.create({
+      data: {
+        code: input.code,
+        scene: input.scene,
+        name: input.name,
+        version,
+        provider: input.provider,
+        prePrompt: resolvePrePrompt(input.prePrompt),
+        prompt: input.prompt,
+        referenceFileIds: input.referenceFileIds,
+        enabled: input.enabled,
+      },
     })
     await audit(req, template.id, 'create', `新建模板 ${template.code}@${template.version}`)
     res.ok(template)
@@ -234,24 +231,17 @@ adminAiTemplatesRouter.put(
     const current = await prisma.aiTemplate.findUnique({ where: { id } })
     if (!current) throw AppError.notFound('模板不存在')
 
-    const latest = await prisma.aiTemplate.findFirst({
-      where: { code: current.code },
-      orderBy: { version: 'desc' },
-    })
-    const template = await prisma.aiTemplate.create({
+    const template = await prisma.aiTemplate.update({
+      where: { id },
       data: {
-        code: current.code,
-        scene: current.scene,
         name: input.name ?? current.name,
-        version: (latest?.version ?? current.version) + 1,
+        provider: input.provider ?? parseBrochureProvider(current.provider),
         prePrompt: resolvePrePrompt(input.prePrompt ?? current.prePrompt),
         prompt: input.prompt ?? current.prompt,
         referenceFileIds: (input.referenceFileIds ?? current.referenceFileIds) as Prisma.InputJsonValue,
-        // 编辑不自动启用新版本，避免历史任务不可复现；需管理员显式启用。
-        enabled: false,
       },
     })
-    await audit(req, template.id, 'update', `更新模板，生成版本 ${template.code}@${template.version}`)
+    await audit(req, template.id, 'update', `修改模板 ${template.code}@${template.version}`)
     res.ok(template)
   }),
 )
@@ -282,13 +272,20 @@ adminAiTemplatesRouter.post(
       throw AppError.badRequest('默认数据对应的化妆师没有已上线作品图')
     }
 
-    const runtime = await getAiRuntimeConfig('deepseek')
-    if (!runtime.apiKey) {
-      throw AppError.badRequest('未配置 DeepSeek 密钥，无法测试生成')
-    }
-
     const resolved = await resolveTemplateById(id, input)
-    const provider = getTextProvider('deepseek')
+    const providerName = resolved.provider
+    if (providerName === 'deepseek' && resolved.referenceFileIds.length > 0) {
+      throw AppError.badRequest(
+        '当前模板使用 DeepSeek，不支持参考图；请在模板编辑中把模型改为智谱视觉模型，或清空参考图',
+      )
+    }
+    const runtime = await getAiRuntimeConfig(providerName)
+    if (!runtime.apiKey) {
+      throw AppError.badRequest(
+        `未配置 ${providerName === 'zhipu' ? '智谱视觉模型' : 'DeepSeek'} 密钥，无法测试生成`,
+      )
+    }
+    const provider = getTextProvider(providerName)
     const messages = await buildBrochureMessages({
       prePrompt: resolved.prePrompt,
       stylePrompt: resolved.prompt,
@@ -353,13 +350,7 @@ adminAiTemplatesRouter.post(
     const current = await prisma.aiTemplate.findUnique({ where: { id } })
     if (!current) throw AppError.notFound('模板不存在')
 
-    await prisma.$transaction([
-      prisma.aiTemplate.updateMany({
-        where: { scene: current.scene, enabled: true },
-        data: { enabled: false },
-      }),
-      prisma.aiTemplate.update({ where: { id }, data: { enabled: true } }),
-    ])
+    await prisma.aiTemplate.update({ where: { id }, data: { enabled: true } })
     await audit(req, id, 'enable', `启用模板 ${current.code}@${current.version}`)
     res.ok({ id, enabled: true })
   }),

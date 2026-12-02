@@ -38,7 +38,7 @@
           <text class="ai-brochure-badge">AI</text>
           <text>生成宣传册</text>
         </view>
-        <view class="ai-brochure-desc">整合个人资料与作品，生成专属宣传文案</view>
+        <view class="ai-brochure-desc">选择风格模板，生成一页 A4 PDF 宣传册</view>
       </view>
       <view class="ai-brochure-action">
         <text>{{generatingBrochure ? '生成中' : '生成'}}</text>
@@ -141,5 +141,57 @@
       <view wx:if="{{hasMore}}" class="list-footer">{{loadingMore ? '加载中…' : '上滑加载更多'}}</view>
       <view wx:elif="{{list.length}}" class="list-footer">已展示全部 {{total}} 个作品</view>
     </block>
+  </view>
+
+  <view wx:if="{{templateModalVisible}}" class="ai-modal">
+    <view class="ai-modal__mask" bindtap="onCloseTemplateModal"></view>
+    <view class="ai-modal__panel">
+      <view class="ai-modal__header">
+        <text class="ai-modal__title">选择宣传册风格</text>
+        <text class="ai-modal__close" bindtap="onCloseTemplateModal">×</text>
+      </view>
+      <view class="ai-modal__hint">每种风格对应一个 AI 模板，可同时启用多个。</view>
+      <view class="ai-modal__points {{userPoints < aiPointCost ? 'ai-modal__points--low' : ''}}">
+        当前积分 {{userPoints}} · 本次生成消耗 {{aiPointCost}} 积分
+      </view>
+      <view wx:if="{{userPoints < aiPointCost}}" class="ai-modal__warning">积分不足，无法生成</view>
+      <scroll-view scroll-y class="ai-modal__list">
+        <view
+          wx:for="{{templateOptions}}"
+          wx:key="id"
+          class="ai-modal__item {{selectedTemplateId === item.id ? 'ai-modal__item--on' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="onTemplateSelect"
+        >
+          <view class="ai-modal__item-main">
+            <text class="ai-modal__item-name">{{item.name}}</text>
+            <text class="ai-modal__item-tag">{{item.provider === 'zhipu' ? '视觉' : '文本'}}</text>
+          </view>
+          <view class="ai-modal__item-desc">{{item.code}} · v{{item.version}}</view>
+        </view>
+      </scroll-view>
+      <view class="ai-modal__remark">
+        <view class="ai-modal__remark-btn" bindtap="onToggleRemark">
+          {{showRemark ? '收起备注' : '＋ 添加备注'}}
+        </view>
+        <textarea
+          wx:if="{{showRemark}}"
+          class="ai-modal__textarea"
+          maxlength="200"
+          value="{{remark}}"
+          bindinput="onRemarkInput"
+          placeholder="例如：偏暖色调、留白多一些（选填，影响权重最低）"
+        />
+      </view>
+      <view class="ai-modal__footer">
+        <view class="btn btn--secondary btn--sm" bindtap="onCloseTemplateModal">取消</view>
+        <view
+          class="btn btn--primary btn--sm {{userPoints < aiPointCost ? 'ai-modal__btn--disabled' : ''}}"
+          bindtap="onConfirmGenerate"
+        >
+          {{generatingBrochure ? '生成中…' : '生成 PDF'}}
+        </view>
+      </view>
+    </view>
   </view>
 </view>
