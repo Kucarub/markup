@@ -63,7 +63,7 @@ services:
         max-file: "2"
 
   ai-model-service:
-    image: ${AI_MODEL_IMAGE:-wechat-markup-ai-model:latest}
+    image: ${AI_MODEL_SERVICE_IMAGE:-wechat-markup-ai-model:latest}
     build:
       context: ../ai-model-service
     restart: unless-stopped
