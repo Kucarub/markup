@@ -17,7 +17,7 @@ from .middleware.metering import MeteringMiddleware
 from .middleware.ratelimit import RateLimitMiddleware
 from .providers.zhipu import ZhipuProvider
 from .results import ResultStore
-from .routes import chat, images
+from .routes import chat, faces, images
 
 logger = logging.getLogger("ai-model-service")
 
@@ -48,6 +48,7 @@ app = FastAPI(
 
 app.include_router(chat.router)
 app.include_router(images.router)
+app.include_router(faces.router)
 
 # 先注册限流，再注册计量；最终计量中间件在最外层，可记录限流拒绝的请求。
 app.add_middleware(RateLimitMiddleware)
@@ -145,7 +146,12 @@ def _custom_openapi() -> dict[str, Any]:
     schema.setdefault("components", {}).setdefault("securitySchemes", {})[
         "ApiKeyAuth"
     ] = {"type": "apiKey", "in": "header", "name": "X-API-Key"}
-    for path in ("/v1/models", "/v1/chat/completions", "/v1/images/generations"):
+    for path in (
+        "/v1/models",
+        "/v1/chat/completions",
+        "/v1/images/generations",
+        "/v1/images/faces",
+    ):
         operation = (schema.get("paths", {}).get(path) or {}).get("post") or (
             schema.get("paths", {}).get(path) or {}
         ).get("get")

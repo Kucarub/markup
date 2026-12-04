@@ -7,12 +7,6 @@ const PAGE_SIZE = 10
 /** 空结果时引导联系运营，上线前替换为真实微信号 */
 const OPS_WECHAT = 'zhuangji_kefu'
 
-const RADIUS_OPTIONS = [
-  { value: 3, label: '3km' },
-  { value: 5, label: '5km' },
-  { value: 10, label: '10km' },
-]
-
 const YEARS_OPTIONS = [
   { value: 0, label: '不限' },
   { value: 3, label: '3 年以上' },
@@ -42,7 +36,7 @@ function monthDay(value) {
 }
 
 function emptyFilters() {
-  return { city: '', styles: [], date: '', radiusKm: 0, yearsMin: 0 }
+  return { city: '', styles: [], date: '', yearsMin: 0 }
 }
 
 function cloneFilters(filters) {
@@ -50,7 +44,6 @@ function cloneFilters(filters) {
     city: filters.city,
     styles: filters.styles.slice(),
     date: filters.date,
-    radiusKm: filters.radiusKm,
     yearsMin: filters.yearsMin,
   }
 }
@@ -65,8 +58,6 @@ function toCard(item) {
     years: item.years,
     styles: styleLabels(item.styles),
     cover: item.coverPath ? absoluteUrl(item.coverPath) : '',
-    distanceText:
-      item.distanceKm === null || item.distanceKm === undefined ? '' : `${item.distanceKm}km`,
     availText: item.nextAvailableDate
       ? `最早可约 ${monthDay(item.nextAvailableDate)}`
       : '档期待更新',
@@ -84,7 +75,6 @@ function buildChips(filters) {
     chips.push({ key: `style:${code}`, label: matched ? matched.label : code })
   })
   if (filters.date) chips.push({ key: 'date', label: monthDay(filters.date) })
-  if (filters.radiusKm) chips.push({ key: 'radiusKm', label: `距离 ${filters.radiusKm}km` })
   if (filters.yearsMin) chips.push({ key: 'yearsMin', label: `${filters.yearsMin} 年以上` })
   return chips
 }
@@ -98,11 +88,6 @@ function buildOptionState(filters) {
       label: item.label,
       active: filters.styles.indexOf(item.code) > -1,
     })),
-    radiusOptions: RADIUS_OPTIONS.map((item) => ({
-      value: item.value,
-      label: item.label,
-      active: filters.radiusKm === item.value,
-    })),
     yearsOptions: YEARS_OPTIONS.map((item) => ({
       value: item.value,
       label: item.label,
@@ -114,8 +99,7 @@ function buildOptionState(filters) {
 /**
  * 找化妆师（E8-05 / E8-06 / E8-07）。
  * - 仅返回已通过审核的化妆师；指定日期只返回该日可接的人；
- * - 城市 / 风格多选 / 档期日期 / 距离 3-5-10km / 年限，条件可回显并一键重置；
- * - 距离筛选需授权定位，未授权时不做距离过滤并给出提示；
+ * - 城市 / 风格多选 / 档期日期 / 年限，条件可回显并一键重置；
  * - 空结果给出 3 条放宽建议，并可一键复制运营联系方式。
  */
 Page({
@@ -137,7 +121,6 @@ Page({
   },
 
   onLoad() {
-    this.location = null
     this.setData({ today: todayText() })
     this.fetchPage(1)
   },
@@ -161,11 +144,6 @@ Page({
     if (filters.styles.length) params.styles = filters.styles.join(',')
     if (filters.date) params.date = filters.date
     if (filters.yearsMin) params.yearsMin = filters.yearsMin
-    if (filters.radiusKm && this.location) {
-      params.radiusKm = filters.radiusKm
-      params.lat = this.location.lat
-      params.lng = this.location.lng
-    }
 
     try {
       const data = await request.get('/api/search/artists', params, { showError: false })
@@ -187,7 +165,6 @@ Page({
           city: filters.city || 'all',
           styles: filters.styles.length ? filters.styles.join(',') : 'all',
           date: filters.date || 'all',
-          radiusKm: filters.radiusKm || 0,
           yearsMin: filters.yearsMin || 0,
           resultCount: total,
         })
@@ -205,7 +182,6 @@ Page({
   buildSuggestions() {
     const { filters } = this.data
     const list = []
-    if (filters.radiusKm) list.push('把距离放宽到 10km，覆盖更多同城化妆师')
     if (filters.styles.length) list.push('减少风格标签，改为全部风格')
     if (filters.yearsMin) list.push('放宽从业年限要求')
     if (filters.date) list.push('更换服务日期，或暂不指定档期')
@@ -260,22 +236,6 @@ Page({
     this.setData({ draft, ...buildOptionState(draft) })
   },
 
-  async onDraftRadius(event) {
-    const value = Number(event.currentTarget.dataset.value)
-    if (this.data.draft.radiusKm === value) {
-      const draft = { ...this.data.draft, radiusKm: 0 }
-      this.setData({ draft, ...buildOptionState(draft) })
-      return
-    }
-    const location = await this.ensureLocation()
-    if (!location) {
-      wx.showToast({ title: '未获取位置，无法按距离筛选', icon: 'none' })
-      return
-    }
-    const draft = { ...this.data.draft, radiusKm: value }
-    this.setData({ draft, ...buildOptionState(draft) })
-  },
-
   onDraftYears(event) {
     const value = Number(event.currentTarget.dataset.value)
     const yearsMin = this.data.draft.yearsMin === value ? 0 : value
@@ -299,10 +259,6 @@ Page({
 
   onApply() {
     const filters = cloneFilters(this.data.draft)
-    if (filters.radiusKm && !this.location) {
-      wx.showToast({ title: '未获取位置，无法按距离筛选', icon: 'none' })
-      return
-    }
     this.setData({
       filters,
       ...buildOptionState(filters),
@@ -320,28 +276,12 @@ Page({
     const filters = cloneFilters(this.data.filters)
     if (key === 'city') filters.city = ''
     else if (key === 'date') filters.date = ''
-    else if (key === 'radiusKm') filters.radiusKm = 0
     else if (key === 'yearsMin') filters.yearsMin = 0
     else if (key.indexOf('style:') === 0) {
       filters.styles = filters.styles.filter((code) => code !== key.slice(6))
     }
     this.setData({ filters, chips: buildChips(filters), list: [] })
     this.fetchPage(1)
-  },
-
-  /** 授权定位（仅用于距离筛选），失败静默降级 */
-  ensureLocation() {
-    if (this.location) return Promise.resolve(this.location)
-    return new Promise((resolve) => {
-      wx.getLocation({
-        type: 'gcj02',
-        success: (res) => {
-          this.location = { lat: res.latitude, lng: res.longitude }
-          resolve(this.location)
-        },
-        fail: () => resolve(null),
-      })
-    })
   },
 
   /* ---------- 列表与空态 ---------- */

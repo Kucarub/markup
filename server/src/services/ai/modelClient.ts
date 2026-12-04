@@ -30,6 +30,30 @@ export interface ModelChatResult {
   latencyMs: number
 }
 
+export interface FaceFocusResult {
+  x: number
+  y: number
+}
+
+export interface FaceDetectionInput {
+  imageBase64?: string
+  imageUrl?: string
+  traceId?: string
+}
+
+export interface FaceDetectionResult {
+  model: string
+  faces: Array<{
+    bbox: number[]
+    keypoints: Array<{ x: number; y: number }>
+    score: number
+    focus: FaceFocusResult
+  }>
+  focus: FaceFocusResult | null
+  count: number
+  latencyMs: number
+}
+
 interface UpstreamErrorBody {
   error?: { code?: string; message?: string }
 }
@@ -204,6 +228,61 @@ export async function modelChat(input: ModelChatInput): Promise<ModelChatResult>
     responseId: payload.id ?? '',
     usage: normalizeUsage(payload.usage),
     latencyMs: Date.now() - started,
+  }
+}
+
+interface FaceDetectionUpstream {
+  model?: string
+  faces?: Array<{
+    bbox?: number[]
+    keypoints?: Array<{ x?: number; y?: number }>
+    score?: number
+    focus?: { x?: number; y?: number }
+  }>
+  focus?: { x?: number; y?: number }
+  count?: number
+  latency_ms?: number
+}
+
+function parseFocus(value: { x?: number; y?: number } | undefined): FaceFocusResult | null {
+  if (!value || typeof value.x !== 'number' || typeof value.y !== 'number') return null
+  return { x: value.x, y: value.y }
+}
+
+/** 调用 Python 服务的 MediaPipe 人脸检测能力，只取坐标，不做身份识别。 */
+export async function modelDetectFaces(
+  input: FaceDetectionInput,
+): Promise<FaceDetectionResult> {
+  const payload = await requestJson<FaceDetectionUpstream>(
+    '/v1/images/faces',
+    {
+      ...(input.imageBase64 ? { image_base64: input.imageBase64 } : {}),
+      ...(input.imageUrl ? { image_url: input.imageUrl } : {}),
+    },
+    input.traceId,
+  )
+
+  return {
+    model: payload.model ?? 'mediapipe-face-detection-full-range',
+    faces: (payload.faces ?? []).flatMap((face) => {
+      const focus = parseFocus(face.focus)
+      if (!focus) return []
+      return [
+        {
+          bbox: Array.isArray(face.bbox) ? face.bbox : [],
+          keypoints: (face.keypoints ?? []).flatMap((point) =>
+            typeof point.x === 'number' && typeof point.y === 'number'
+              ? [{ x: point.x, y: point.y }]
+              : [],
+          ),
+          score: typeof face.score === 'number' ? face.score : 0,
+          focus,
+        },
+      ]
+    }),
+    focus: parseFocus(payload.focus),
+    count: typeof payload.count === 'number' ? payload.count : 0,
+    latencyMs: typeof payload.latency_ms === 'number' ? payload.latency_ms : 0,
   }
 }
 

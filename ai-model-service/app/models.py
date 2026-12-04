@@ -112,5 +112,43 @@ class ImageGenerationResponse(BaseModel):
     usage: Usage
 
 
+class FaceFocus(BaseModel):
+    """归一化到 0~1 的人脸焦点，用于宣传图裁切。"""
+
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+
+
+class FaceItem(BaseModel):
+    bbox: list[float] = Field(min_length=4, max_length=4)
+    keypoints: list[dict[str, float]] = Field(default_factory=list, max_length=6)
+    score: float = Field(ge=0, le=1)
+    focus: FaceFocus
+
+
+class FaceDetectionRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    image_base64: str | None = None
+    image_url: str | None = None
+    threshold: float = Field(default=0.5, ge=0.1, le=0.95)
+    max_faces: int = Field(default=10, ge=1, le=50)
+    user: str | None = None
+
+    @model_validator(mode="after")
+    def check_image_source(self) -> "FaceDetectionRequest":
+        if bool(self.image_base64) == bool(self.image_url):
+            raise ValueError("image_base64 与 image_url 必须且只能提供一个")
+        return self
+
+
+class FaceDetectionResponse(BaseModel):
+    model: str
+    faces: list[FaceItem]
+    focus: FaceFocus | None
+    count: int
+    latency_ms: int
+
+
 class ErrorResponse(BaseModel):
     error: dict[str, Any]

@@ -19,32 +19,32 @@
       </view>
     </view>
 
-    <view
-      class="ai-brochure-card"
-      hover-class="ai-brochure-card--hover"
-      bindtap="onGenerateBrochure"
-    >
-      <view class="ai-brochure-icon">
-        <view class="ai-brochure-icon__page ai-brochure-icon__page--back"></view>
-        <view class="ai-brochure-icon__page ai-brochure-icon__page--front">
-          <view class="ai-brochure-icon__cover"></view>
-          <view class="ai-brochure-icon__line"></view>
-          <view class="ai-brochure-icon__line ai-brochure-icon__line--short"></view>
-        </view>
-        <view class="ai-brochure-icon__spark">✦</view>
-      </view>
-      <view class="ai-brochure-copy">
-        <view class="ai-brochure-title">
-          <text class="ai-brochure-badge">AI</text>
-          <text>生成宣传册</text>
-        </view>
-        <view class="ai-brochure-desc">选择风格模板，生成一页 A4 PDF 宣传册</view>
-      </view>
-      <view class="ai-brochure-action">
-        <text>{{generatingBrochure ? '生成中' : '生成'}}</text>
-        <view class="ai-brochure-chevron"></view>
-      </view>
-    </view>
+<!--    <view-->
+<!--      class="ai-brochure-card"-->
+<!--      hover-class="ai-brochure-card&#45;&#45;hover"-->
+<!--      bindtap="onGenerateBrochure"-->
+<!--    >-->
+<!--      <view class="ai-brochure-icon">-->
+<!--        <view class="ai-brochure-icon__page ai-brochure-icon__page&#45;&#45;back"></view>-->
+<!--        <view class="ai-brochure-icon__page ai-brochure-icon__page&#45;&#45;front">-->
+<!--          <view class="ai-brochure-icon__cover"></view>-->
+<!--          <view class="ai-brochure-icon__line"></view>-->
+<!--          <view class="ai-brochure-icon__line ai-brochure-icon__line&#45;&#45;short"></view>-->
+<!--        </view>-->
+<!--        <view class="ai-brochure-icon__spark">✦</view>-->
+<!--      </view>-->
+<!--      <view class="ai-brochure-copy">-->
+<!--        <view class="ai-brochure-title">-->
+<!--          <text class="ai-brochure-badge">AI</text>-->
+<!--          <text>生成宣传册</text>-->
+<!--        </view>-->
+<!--        <view class="ai-brochure-desc">选择风格模板，生成一页 A4 PDF 宣传册</view>-->
+<!--      </view>-->
+<!--      <view class="ai-brochure-action">-->
+<!--        <text>{{generatingBrochure ? '生成中' : '生成'}}</text>-->
+<!--        <view class="ai-brochure-chevron"></view>-->
+<!--      </view>-->
+<!--    </view>-->
 
     <scroll-view class="style-filter" scroll-x>
       <view

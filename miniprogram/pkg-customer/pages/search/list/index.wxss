@@ -187,17 +187,6 @@
   font-size: 24rpx;
 }
 
-.artist-distance {
-  position: absolute;
-  right: 20rpx;
-  bottom: 20rpx;
-  padding: 6rpx 16rpx;
-  border-radius: var(--radius-pill);
-  background: rgba(26, 26, 26, 0.62);
-  color: #ffffff;
-  font-size: 20rpx;
-}
-
 .artist-body {
   padding: 24rpx 26rpx 26rpx;
 }

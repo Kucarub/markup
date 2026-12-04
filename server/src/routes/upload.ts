@@ -2,6 +2,7 @@ import express, { Router } from 'express'
 import { z } from 'zod'
 import { getPrisma } from '../lib/prisma'
 import { requireAuth } from '../middlewares/auth'
+import { scheduleFaceDetection } from '../services/faceDetection'
 import {
   ALLOWED_MIME_TYPES,
   MAX_FILE_SIZE,
@@ -129,6 +130,9 @@ fileRouter.put(
       where: { objectKey: key },
       data: { size: buffer.length, status: 'uploaded' },
     })
+
+    // 人脸位置异步预计算，失败不影响上传结果
+    scheduleFaceDetection(file.id)
 
     res.ok({ fileId: file.id, objectKey: key, size: buffer.length })
   }),

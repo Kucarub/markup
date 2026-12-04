@@ -15,13 +15,10 @@ Python 通用模型能力服务：对外提供 OpenAI 兼容接口，只处理�
 要求 Python 3.11+。
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-cp .env.example .env
-cp config/api_keys.example.yaml config/api_keys.yaml
-python scripts/gen_key.py --tenant wechat-markup
+cd e:\ABBBB\wechat_markup\ai-model-service
+Set-ExecutionPolicy -Scope Process RemoteSigned
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8100
 ```
 
 把 `gen_key.py` 输出的那一项替换 `config/api_keys.yaml` 里的示例项。明文 Key 只交给调用方保存，不提交到 Git。

@@ -90,6 +90,15 @@ interface PosterPhoto {
   focus: { x: number; y: number } | null
 }
 
+function readFocus(value: unknown): { x: number; y: number } | null {
+  if (!value || typeof value !== 'object') return null
+  const focus = (value as Record<string, unknown>).focus
+  if (!focus || typeof focus !== 'object') return null
+  const { x, y } = focus as Record<string, unknown>
+  if (typeof x !== 'number' || typeof y !== 'number') return null
+  return { x, y }
+}
+
 /** 用户列表（E12-04）：化妆师 / 客户统一视图 */
 adminUserRouter.get(
   '/admin/users',
@@ -334,9 +343,17 @@ adminUserRouter.get(
     const files = objectKeys.length
       ? await prisma.fileObject.findMany({
           where: { objectKey: { in: objectKeys }, scene: 'portfolio', status: 'uploaded' },
-          select: { objectKey: true, width: true, height: true },
+          select: { objectKey: true, width: true, height: true, faceFocus: true },
         })
       : []
+    const avatarMatch = user.avatarUrl?.match(/\/api\/avatars\/(\d+)/)
+    const avatarFileId = avatarMatch ? Number(avatarMatch[1]) : null
+    const avatarFile = avatarFileId
+      ? await prisma.fileObject.findUnique({
+          where: { id: avatarFileId },
+          select: { faceFocus: true },
+        })
+      : null
     const fileByKey = new Map(files.map((file) => [file.objectKey, file]))
     const labelByCode = new Map(dicts.map((dict) => [dict.code, dict.label]))
 
@@ -351,7 +368,7 @@ adminUserRouter.get(
         role,
         orientation: imageOrientation(file.width, file.height),
         tags: stringArray(portfolio.styles).map((code) => labelByCode.get(code) || code),
-        focus: null,
+        focus: readFocus(file.faceFocus),
       }
     }
 
@@ -368,7 +385,7 @@ adminUserRouter.get(
         role: 'avatar',
         orientation: null,
         tags: [],
-        focus: null,
+        focus: readFocus(avatarFile?.faceFocus),
       })
     }
     for (const portfolio of portfolios) {

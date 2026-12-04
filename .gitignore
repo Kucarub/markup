@@ -43,3 +43,6 @@ coverage/
 .eslintcache
 .cache/
 *.tsbuildinfo
+.venv/
+.deps/
+**/prisma/schema.*-tmp.prisma

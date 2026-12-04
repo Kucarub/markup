@@ -12,6 +12,17 @@ export interface ImageManifestItem {
   width: number
   height: number
   featured: boolean
+  focus: { x: number; y: number } | null
+}
+
+/** 从 faceFocus JSON 中安全读取归一化焦点。 */
+function readFocus(value: unknown): { x: number; y: number } | null {
+  if (!value || typeof value !== 'object') return null
+  const focus = (value as Record<string, unknown>).focus
+  if (!focus || typeof focus !== 'object') return null
+  const { x, y } = focus as Record<string, unknown>
+  if (typeof x !== 'number' || typeof y !== 'number') return null
+  return { x, y }
 }
 
 interface ImageSize {
@@ -149,7 +160,14 @@ export async function buildImageManifest(input: {
       mimeType: { startsWith: 'image/' },
       ...(input.userId ? { userId: input.userId } : { userId: artist.userId }),
     },
-    select: { id: true, objectKey: true, mimeType: true, width: true, height: true },
+    select: {
+      id: true,
+      objectKey: true,
+      mimeType: true,
+      width: true,
+      height: true,
+      faceFocus: true,
+    },
   })
   const fileByKey = new Map(files.map((file) => [file.objectKey, file]))
 
@@ -183,6 +201,7 @@ export async function buildImageManifest(input: {
       width: size.width,
       height: size.height,
       featured: artist.featuredPortfolioId === portfolio.id,
+      focus: readFocus(file.faceFocus),
     })
   }
 

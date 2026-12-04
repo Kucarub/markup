@@ -81,6 +81,7 @@ export async function buildBrochureMessages(input: {
       width: item.width,
       height: item.height,
       featured: item.featured,
+      focus: item.focus,
     })),
     instruction: '只使用 image_manifest 中的图片作为最终作品图；参考图不可作为作品图输出。',
     ...(remark
