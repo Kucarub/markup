@@ -3,6 +3,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import {
   fetchUserDetail,
+  fetchUserPosterJson,
   fetchUsers,
   setUserStatus,
   type AdminUserDetail,
@@ -18,6 +19,9 @@ const total = ref(0)
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref<AdminUserDetail | null>(null)
+const posterVisible = ref(false)
+const posterLoading = ref(false)
+const posterText = ref('')
 const query = reactive({
   page: 1,
   size: 20,
@@ -81,6 +85,20 @@ async function openDetail(row: AdminUserItem) {
     ElMessage.error('加载用户详情失败')
   } finally {
     detailLoading.value = false
+  }
+}
+
+async function openPosterJson(row: AdminUserItem) {
+  posterVisible.value = true
+  posterLoading.value = true
+  posterText.value = ''
+  try {
+    const data = await fetchUserPosterJson(row.userId)
+    posterText.value = JSON.stringify(data, null, 2)
+  } catch {
+    posterVisible.value = false
+  } finally {
+    posterLoading.value = false
   }
 }
 
@@ -184,9 +202,12 @@ onMounted(load)
       <el-table-column label="注册时间" width="170">
         <template #default="{ row }">{{ new Date(row.createdAt).toLocaleString() }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+          <el-button v-if="row.artist" link type="primary" @click="openPosterJson(row)">
+            JSON 详情
+          </el-button>
           <el-button
             v-if="auth.canManage"
             link
@@ -293,6 +314,15 @@ onMounted(load)
     </template>
     <div v-else class="detail-loading">暂无数据</div>
   </el-drawer>
+
+  <el-dialog v-model="posterVisible" title="JSON 详情" width="760px" destroy-on-close>
+    <div v-loading="posterLoading" class="poster-json">
+      <pre v-if="posterText">{{ posterText }}</pre>
+    </div>
+    <template #footer>
+      <el-button @click="posterVisible = false">关闭</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped lang="scss">
@@ -342,5 +372,22 @@ onMounted(load)
 
 .detail-value {
   word-break: break-all;
+}
+
+.poster-json {
+  min-height: 120px;
+
+  pre {
+    margin: 0;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 12px;
+    background: var(--el-fill-color-light);
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
 }
 </style>

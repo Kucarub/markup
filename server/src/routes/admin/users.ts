@@ -8,6 +8,8 @@ import { asyncHandler } from '../../utils/asyncHandler'
 import { decryptAndMask, maskIdCard } from '../../utils/crypto'
 import { AppError } from '../../utils/errors'
 import { pageResult, paginationSchema, toPageArgs } from '../../utils/pagination'
+import { addDays, dayOnly, formatDay } from '../../services/schedule'
+import { buildSignedPath } from '../../services/storage'
 
 /**
  * 后台用户管理（E12-04）。
@@ -54,6 +56,38 @@ function restoreArtistStatus(artist: { auditAt: Date | null; rejectReason: strin
 
 function iso(value: Date | null): string | null {
   return value ? value.toISOString() : null
+}
+
+/** 宣传图输入 JSON 的小程序 logo（小程序包内资源，暂未托管为公网地址） */
+const POSTER_LOGO_URL = '/assets/logo.png'
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+}
+
+function imageOrientation(
+  width: number | null,
+  height: number | null,
+): 'portrait' | 'landscape' | 'square' | null {
+  if (!width || !height) return null
+  if (width > height) return 'landscape'
+  if (width < height) return 'portrait'
+  return 'square'
+}
+
+function weekdayLabel(day: string): string {
+  return WEEKDAY_LABELS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? ''
+}
+
+interface PosterPhoto {
+  url: string
+  role: 'hero' | 'avatar' | 'work'
+  orientation: 'portrait' | 'landscape' | 'square' | null
+  tags: string[]
+  focus: { x: number; y: number } | null
 }
 
 /** 用户列表（E12-04）：化妆师 / 客户统一视图 */
@@ -254,6 +288,126 @@ adminUserRouter.get(
       },
       artist,
       customer,
+    })
+  }),
+)
+
+/** 宣传图输入 JSON：按当前宣传图契约聚合化妆师资料、作品与档期 */
+adminUserRouter.get(
+  '/admin/users/:id/poster-json',
+  requireAuth('admin'),
+  requireAdminRole(...ADMIN_ALL),
+  asyncHandler(async (req, res) => {
+    const { id } = paramsSchema.parse(req.params)
+    const prisma = getPrisma()
+    const user = await prisma.userAuth.findUnique({
+      where: { id },
+      include: { artist: true, credit: true },
+    })
+    if (!user) throw AppError.notFound('用户不存在')
+    if (!user.artist) throw AppError.badRequest('该用户没有化妆师资料，无法生成 JSON')
+    const artist = user.artist
+
+    const [portfolios, schedules, serviceCount, workCount, dicts] = await Promise.all([
+      prisma.artistPortfolio.findMany({
+        where: { artistId: artist.id, type: 'image', status: 'online' },
+        orderBy: [{ sort: 'asc' }, { id: 'asc' }],
+        select: { id: true, url: true, title: true, styles: true },
+      }),
+      prisma.artistSchedule.findMany({
+        where: {
+          artistId: artist.id,
+          date: { gte: dayOnly(), lt: addDays(dayOnly(), 14) },
+        },
+        orderBy: { date: 'asc' },
+        select: { date: true, state: true },
+      }),
+      prisma.serviceOrder.count({ where: { artistId: artist.id, status: 'finished' } }),
+      prisma.artistPortfolio.count({ where: { artistId: artist.id } }),
+      prisma.dictItem.findMany({
+        where: { type: 'style', enabled: true },
+        select: { code: true, label: true },
+      }),
+    ])
+
+    const objectKeys = portfolios.map((item) => item.url)
+    const files = objectKeys.length
+      ? await prisma.fileObject.findMany({
+          where: { objectKey: { in: objectKeys }, scene: 'portfolio', status: 'uploaded' },
+          select: { objectKey: true, width: true, height: true },
+        })
+      : []
+    const fileByKey = new Map(files.map((file) => [file.objectKey, file]))
+    const labelByCode = new Map(dicts.map((dict) => [dict.code, dict.label]))
+
+    const toPhoto = (
+      portfolio: (typeof portfolios)[number],
+      role: 'hero' | 'work',
+    ): PosterPhoto | null => {
+      const file = fileByKey.get(portfolio.url)
+      if (!file) return null
+      return {
+        url: buildSignedPath('/api/files/raw', portfolio.url),
+        role,
+        orientation: imageOrientation(file.width, file.height),
+        tags: stringArray(portfolio.styles).map((code) => labelByCode.get(code) || code),
+        focus: null,
+      }
+    }
+
+    const heroPortfolio =
+      portfolios.find((item) => item.id === artist.featuredPortfolioId) || portfolios[0]
+    const photos: PosterPhoto[] = []
+    if (heroPortfolio) {
+      const hero = toPhoto(heroPortfolio, 'hero')
+      if (hero) photos.push(hero)
+    }
+    if (user.avatarUrl) {
+      photos.push({
+        url: user.avatarUrl,
+        role: 'avatar',
+        orientation: null,
+        tags: [],
+        focus: null,
+      })
+    }
+    for (const portfolio of portfolios) {
+      if (portfolio.id === heroPortfolio?.id) continue
+      const work = toPhoto(portfolio, 'work')
+      if (work) photos.push(work)
+    }
+
+    const availability = schedules
+      .filter((item) => item.state === 'available' || item.state === 'booked')
+      .map((item) => {
+        const day = formatDay(item.date)
+        return {
+          date: `${day.slice(5, 7)}.${day.slice(8, 10)}`,
+          weekday: weekdayLabel(day),
+          status: item.state === 'available' ? 'open' : 'booked',
+        }
+      })
+
+    res.ok({
+      name: user.nickname || artist.name,
+      pinyin: '',
+      level: user.credit?.level ?? '',
+      levelName: user.credit?.level ?? '',
+      growthTag: '成长中',
+      certified: true,
+      city: artist.city,
+      areas: artist.district ? [artist.district] : [],
+      years: artist.years,
+      serviceCount,
+      rating: null,
+      workCount,
+      skills: [],
+      intro: artist.intro ?? '',
+      availability,
+      photos,
+      qrCodeUrl: '',
+      logoUrl: POSTER_LOGO_URL,
+      year: new Date().getFullYear(),
     })
   }),
 )

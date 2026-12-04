@@ -319,6 +319,39 @@ export function fetchCustomerOptions(keyword?: string) {
   )
 }
 
+/** 宣传图输入 JSON（后台预览用） */
+export interface AdminUserPosterJson {
+  name: string
+  pinyin: string
+  level: string
+  levelName: string
+  growthTag: string
+  certified: boolean
+  city: string
+  areas: string[]
+  years: number
+  serviceCount: number
+  rating: string | null
+  workCount: number
+  skills: string[]
+  intro: string
+  availability: Array<{
+    date: string
+    weekday: string
+    status: 'open' | 'booked'
+  }>
+  photos: Array<{
+    url: string
+    role: 'hero' | 'avatar' | 'work'
+    orientation: 'portrait' | 'landscape' | 'square' | null
+    tags: string[]
+    focus: { x: number; y: number } | null
+  }>
+  qrCodeUrl: string
+  logoUrl: string
+  year: number
+}
+
 /** 用户列表（E12-04） */
 export function fetchUsers(params: Query) {
   return http.get<PageResult<AdminUserItem>>('/api/admin/users', params)
@@ -332,6 +365,11 @@ export function setUserStatus(id: number, payload: { status: 'active' | 'disable
 /** 用户详情（E12-04 扩展） */
 export function fetchUserDetail(id: number) {
   return http.get<AdminUserDetail>(`/api/admin/users/${id}`)
+}
+
+/** 宣传图输入 JSON（仅化妆师有数据） */
+export function fetchUserPosterJson(id: number) {
+  return http.get<AdminUserPosterJson>(`/api/admin/users/${id}/poster-json`)
 }
 
 /** 通用积分用户列表 */
