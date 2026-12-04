@@ -18,12 +18,12 @@ const ENVS = {
   },
   trial: {
     name: 'trial',
-    baseURL: 'http://106.15.8.132',
+    baseURL: 'https://www.puekam.xyz',
     debug: true,
   },
   release: {
     name: 'prod',
-    baseURL: 'http://106.15.8.132',
+    baseURL: 'https://www.puekam.xyz',
     debug: false,
   },
 }
